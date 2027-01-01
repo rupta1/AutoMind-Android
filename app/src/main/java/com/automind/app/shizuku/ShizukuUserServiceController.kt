@@ -1,0 +1,106 @@
+package com.automind.app.shizuku
+
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.IBinder
+import com.automind.app.BuildConfig
+import rikka.shizuku.Shizuku
+import java.util.concurrent.Executors
+
+/**
+ * Owns the privileged UserService binding. Binding is explicit and requires
+ * a live Shizuku binder plus the user's Shizuku authorization.
+ */
+class ShizukuUserServiceController(
+    private val packageName: String,
+    private val onStateChanged: (String) -> Unit
+) {
+    private val worker = Executors.newSingleThreadExecutor()
+    private var remote: IPrivilegedService? = null
+    private var binding = false
+
+    private val args by lazy {
+        Shizuku.UserServiceArgs(
+            ComponentName(packageName, PrivilegedUserService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("automind_service")
+            .tag("automind-privileged-service")
+            .version(1)
+            .debuggable(BuildConfig.DEBUG)
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            remote = IPrivilegedService.Stub.asInterface(service)
+            binding = true
+            onStateChanged("Privileged service connected.")
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            remote = null
+            binding = false
+            onStateChanged("Privileged service disconnected.")
+        }
+    }
+
+    fun bind() {
+        if (binding || remote != null) {
+            onStateChanged("Privileged service is already connected.")
+            return
+        }
+        if (!Shizuku.pingBinder()) {
+            onStateChanged("Shizuku is not running.")
+            return
+        }
+        if (!readShizukuStatus().authorized) {
+            onStateChanged("Grant AutoMind permission in Shizuku first.")
+            return
+        }
+        runCatching {
+            Shizuku.bindUserService(args, connection)
+            binding = true
+            onStateChanged("Starting privileged service…")
+        }.onFailure {
+            binding = false
+            onStateChanged("Could not bind service: ${it.message ?: it.javaClass.simpleName}")
+        }
+    }
+
+    fun inspectIdentity(onResult: (String) -> Unit) {
+        worker.execute {
+            val result = runCatching {
+                remote?.getRuntimeIdentity() ?: "Privileged service is not connected."
+            }.getOrElse { "Service call failed: ${it.message ?: it.javaClass.simpleName}" }
+            onResult(result)
+        }
+    }
+
+    fun runDiagnostic(diagnosticId: String, onResult: (String) -> Unit) {
+        require(diagnosticId in ALLOWED_IDS) { "Unsupported diagnostic." }
+        worker.execute {
+            val result = runCatching {
+                remote?.runDiagnostic(diagnosticId) ?: "Privileged service is not connected."
+            }.getOrElse { "Service call failed: ${it.message ?: it.javaClass.simpleName}" }
+            onResult(result)
+        }
+    }
+
+    fun unbind() {
+        if (!binding && remote == null) return
+        remote = null
+        binding = false
+        runCatching { Shizuku.unbindUserService(args, connection, true) }
+            .onFailure { onStateChanged("Unbind failed: ${it.message ?: it.javaClass.simpleName}") }
+        onStateChanged("Privileged service stopped.")
+    }
+
+    fun close() {
+        unbind()
+        worker.shutdownNow()
+    }
+
+    private companion object {
+        val ALLOWED_IDS = setOf("interfaces", "routes", "wifi", "connectivity")
+    }
+}
