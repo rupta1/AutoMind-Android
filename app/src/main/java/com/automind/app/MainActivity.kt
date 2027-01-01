@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
     private var latency by mutableStateOf(-1L)
     private var failures by mutableIntStateOf(0)
     private var panelAssistantEnabled by mutableStateOf(false)
+    private var autoBackgroundRecovery by mutableStateOf(false)
+    private var batteryOptimizationExempt by mutableStateOf(false)
     private var panelAccessibilityGranted by mutableStateOf(false)
     private var panelAssistantStatus by mutableStateOf("Not configured.")
     private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals.", false))
@@ -126,12 +129,40 @@ class MainActivity : ComponentActivity() {
                                         events = store.recent()
                                     })
                                 }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Automatic background recovery")
+                                        Text("Detect outages while the guardian is running and notify you to open the recovery panel.", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = autoBackgroundRecovery, onCheckedChange = {
+                                        autoBackgroundRecovery = it
+                                        getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+                                            .edit().putBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, it).apply()
+                                        if (it) startGuardian()
+                                        store.append("AUTO RECOVERY", if (it) "Background outage detection enabled." else "Background outage detection disabled.")
+                                        events = store.recent()
+                                    })
+                                }
                                 Text("Accessibility permission: ${if (panelAccessibilityGranted) "Enabled" else "Not enabled"}")
+                                Text("Battery optimization exemption: ${if (batteryOptimizationExempt) "Granted" else "Not granted"}")
                                 Text(panelAssistantStatus, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(onClick = {
                                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                                 }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Configure Accessibility Service")
+                                }
+                                OutlinedButton(onClick = {
+                                    val pm = getSystemService(POWER_SERVICE) as PowerManager
+                                    if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                                        runCatching {
+                                            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(android.net.Uri.parse("package:$packageName")))
+                                        }.onFailure {
+                                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                        }
+                                    }
+                                    refreshPanelAssistantState()
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Allow background operation")
                                 }
                                 Button(
                                     onClick = {
@@ -283,7 +314,10 @@ class MainActivity : ComponentActivity() {
     private fun refreshPanelAssistantState() {
         val prefs = getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
         panelAssistantEnabled = prefs.getBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, false)
+        autoBackgroundRecovery = prefs.getBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, false)
         panelAssistantStatus = prefs.getString(ConnectivityPanelAssistantService.KEY_STATUS, "Not configured.") ?: "Not configured."
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        batteryOptimizationExempt = power.isIgnoringBatteryOptimizations(packageName)
         val enabled = android.provider.Settings.Secure.getString(
             contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ).orEmpty()
