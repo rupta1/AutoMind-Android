@@ -73,7 +73,12 @@ class ConnectivityGuardianService : Service() {
             }
             publish(if (validated) "Android reports validated internet." else "Network connected; internet not validated.")
             if (validated) {
+                // A healthy connection starts a fresh outage window. Clear both
+                // the in-flight latch and cooldown so a later outage can trigger
+                // recovery immediately, even if it happens shortly after this one.
                 recoveryQueued = false
+                lastRecoveryQueuedAt = 0L
+                consecutiveFailures = 0
                 getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, false).apply()
                 probe()
@@ -162,6 +167,11 @@ class ConnectivityGuardianService : Service() {
             val latency = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
             if (result.getOrNull() == 204) {
                 consecutiveFailures = 0
+                // Successful probes confirm the previous outage has ended.
+                // Reset cooldown here too because some networks do not deliver
+                // a timely VALIDATED capability callback after recovery.
+                recoveryQueued = false
+                lastRecoveryQueuedAt = 0L
                 if (latency >= SLOW_LATENCY_MS) slowSamples++ else slowSamples = 0
                 val quality = if (slowSamples >= 3) "Unstable · repeated high latency" else "Reachable · ${latency}ms"
                 publish("Internet probe succeeded: $quality", latency, true)
