@@ -1,30 +1,34 @@
 # AutoMind implementation status
 
 ## Implemented in source
-- Kotlin + Jetpack Compose monitoring dashboard.
-- Live Android default-network observation and advisory network policy assessment.
-- Shizuku binder received/dead lifecycle listeners.
-- Explicit Shizuku permission request and result handling.
-- AIDL contract for a separate privileged UserService process.
-- UserService binding, connection state, identity inspection and clean unbind.
-- Fixed allow-list of read-only diagnostics executed inside the UserService: interfaces, default routes, Wi-Fi and connectivity.
+- Kotlin + Jetpack Compose standalone dashboard.
+- Removed Shizuku API/provider dependencies, Shizuku provider declaration, AIDL contract and Shizuku UserService/controller sources.
+- No root, ADB, Wireless Debugging or Shizuku runtime dependency.
+- Android default-network callback for transport, metered state and validated-internet capability.
+- User-started foreground ConnectivityGuardianService using Android specialUse foreground-service type and an ongoing notification.
+- Guardian service remains independent of the Activity while running and exposes a notification stop action.
+- HTTPS reachability probe (HTTP 204 endpoint) with latency, consecutive-failure and slow-response tracking.
+- Android Internet Connectivity Settings panel launch for system-controlled Wi-Fi/mobile-data changes.
+- WorkManager-backed periodic app-private maintenance worker (15-minute minimum interval).
+- Local automation engine with persistent enable/disable policies, battery and metered-network evaluation.
 - Bounded app-private event history.
-- WorkManager-backed periodic maintenance worker (15-minute minimum interval).
-- Worker defers maintenance when automation is disabled, battery is below the configured threshold, or network is metered under the active policy.
-- Safe local health snapshot records battery, app-private free storage and metered-network state; no system settings are changed.
-- Local automation engine with persistent enable/disable policies.
-- Battery and metered-network event evaluation.
-- Automatic policy state changes for AutoMind-owned transfer and maintenance workloads, with audit events.
 - GitHub Actions workflow configured to build and upload a debug APK.
 
+## Platform limitations
+- A normal app targeting Android 10+ cannot programmatically enable/disable Wi-Fi.
+- A normal third-party app cannot silently toggle device-wide mobile data.
+- This implementation does not bypass restrictions through hidden APIs, shell, accessibility, root, ADB or Shizuku.
+- It therefore does not claim to automatically turn radios on or switch the system-wide default network.
+- The foreground service is user-started; it is not guaranteed to survive force-stop, OEM process killing or all battery restrictions.
+- Android/Google Play may require review/declaration for the specialUse foreground-service subtype.
+
 ## Remaining
-- Add real AutoMind-owned background workloads and connect each to the policy gate; the current worker performs a bounded health check only.
-- Expand action adapters so policies can control real AutoMind-managed jobs and services.
-- Build and fix any compilation or dependency issues revealed by CI.
-- Add binder-death reconnection/rebind policy and stronger service-call timeout handling.
-- Add automated tests and physical-device compatibility validation.
-- Design user-approved recovery actions with capability checks, confirmation, audit log, rate limits and rollback.
+- Add runtime notification permission UX for Android 13+ and explain foreground-monitor notification requirements.
+- Add tests for network callback lifecycle, probe timeouts, consecutive failure reset and service restart.
+- Add probe endpoint configuration/fallback and avoid classifying a single endpoint outage as device-wide internet failure.
+- Add a user-controlled quality threshold and monitoring interval.
+- Physical-device validation across OEMs and Android versions.
 - Release signing and distribution hardening.
 
 ## Verification
-Source has been pushed to GitHub. CI is configured, but a successful build and APK artifact must be confirmed before calling the APK ready. UserService behavior also requires testing with Shizuku running on a physical Android device.
+Source changes are committed to main. Check GitHub Actions for the latest debug build result. No claim of physical-device validation is made.
