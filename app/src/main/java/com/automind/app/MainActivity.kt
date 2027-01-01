@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.automind.app.automation.ConnectivityGuardianService
 import com.automind.app.automation.ConnectivityPanelAssistantService
+import com.automind.app.automation.TheftGuardService
 import com.automind.app.engine.AutomationEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
     private var contactName by mutableStateOf("")
     private var contactPhone by mutableStateOf("")
     private var contactSaved by mutableStateOf(false)
+    private var theftGuardArmed by mutableStateOf(false)
     private var snapshot by mutableStateOf(NetworkMonitor.Snapshot(false, false, "Unknown", true))
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var guardianRunning by mutableStateOf(false)
@@ -110,6 +112,7 @@ class MainActivity : ComponentActivity() {
         automation = AutomationEngine(this)
         trustedContacts = TrustedContactStore(this)
         trustedContacts.get()?.let { contactName = it.name; contactPhone = it.phone; contactSaved = true }
+        theftGuardArmed = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE).getBoolean(TheftGuardService.KEY_ARMED, false)
         automationState = automation.current()
         events = store.recent()
         refreshGuardianState()
@@ -241,6 +244,47 @@ class MainActivity : ComponentActivity() {
                         ) { Text(if (batteryOptimizationExempt) "Background allowance · granted" else "Allow background operation") }
                         Text("Accessibility: ${if (panelAccessibilityGranted) "Enabled" else "Required"}  •  Battery exemption: ${if (batteryOptimizationExempt) "Granted" else "Not granted"}", color = Muted, style = MaterialTheme.typography.labelSmall)
                         Text("Android may restrict system-panel interaction while locked. Monitoring remains provided by the foreground guardian.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                SectionHeading("THEFT DETECTION", "Arm your device before leaving it unattended")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.NotificationsActive, contentDescription = "Theft Guard", tint = Accent, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Theft Guard", fontWeight = FontWeight.SemiBold)
+                                Text("Movement and charger-removal alarm", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (theftGuardArmed) "ARMED" else "DISARMED", color = if (theftGuardArmed) Good else Warning, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                        }
+                        SettingSwitch(
+                            "Arm Theft Guard",
+                            "When armed, unexpected movement or unplugging the charger triggers a local sound and vibration alarm.",
+                            theftGuardArmed
+                        ) { enabled ->
+                            val prefs = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE)
+                            if (enabled) {
+                                prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, true).apply()
+                                val service = Intent(this@MainActivity, TheftGuardService::class.java)
+                                runCatching {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+                                    theftGuardArmed = true
+                                    store.append("THEFT GUARD", "Theft Guard armed by the user.")
+                                }.onFailure {
+                                    prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, false).apply()
+                                    theftGuardArmed = false
+                                    guardianStatus = "Could not arm Theft Guard: ${it.javaClass.simpleName}"
+                                }
+                            } else {
+                                prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, false).apply()
+                                stopService(Intent(this@MainActivity, TheftGuardService::class.java))
+                                theftGuardArmed = false
+                                store.append("THEFT GUARD", "Theft Guard disarmed by the user.")
+                            }
+                            events = store.recent()
+                        }
+                        Text("Place the phone on a stable surface before arming. A 5-second grace period is provided. Disarm before picking it up. Motion sensitivity may vary by device.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 SectionHeading("SECURITY MODULES", "Planned protection layers")
