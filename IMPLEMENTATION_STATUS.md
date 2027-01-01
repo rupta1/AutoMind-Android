@@ -9,13 +9,18 @@
 - Guardian service remains independent of the Activity while running and exposes a notification stop action.
 - HTTPS reachability probe (HTTP 204 endpoint) with latency, consecutive-failure and slow-response tracking.
 - Android Internet Connectivity Settings panel launch for system-controlled Wi-Fi/mobile-data changes.
+- Optional AccessibilityService for the visible Android Internet panel, disabled by default.
+- Explicit in-app opt-in switch plus separate Android Accessibility Settings enablement.
+- User-triggered recovery sequence: identify Wi-Fi switch, request enable if off, wait 20 seconds for validated internet, then request Mobile networks enable only if the system panel is still visible and internet remains unvalidated.
+- Strict package allow-list for Android System UI/Settings, strict switch label matching, ambiguity refusal, and pending-request gate; no interaction with other apps.
 - WorkManager-backed periodic app-private maintenance worker (15-minute minimum interval).
 - Local automation engine with persistent enable/disable policies, battery and metered-network evaluation.
 - Bounded app-private event history.
 - GitHub Actions workflow configured to build and upload a debug APK.
 
 ## Platform limitations
-- A normal app targeting Android 10+ cannot programmatically enable/disable Wi-Fi.
+- A normal app targeting Android 10+ cannot programmatically enable/disable Wi-Fi through public radio APIs.
+- Accessibility panel automation is a best-effort, visible-UI helper requiring separate user opt-in and Android Accessibility Settings enablement; it is not guaranteed across OEMs and panel layouts.
 - A normal third-party app cannot silently toggle device-wide mobile data.
 - This implementation does not bypass restrictions through hidden APIs, shell, accessibility, root, ADB or Shizuku.
 - It therefore does not claim to automatically turn radios on or switch the system-wide default network.
@@ -27,7 +32,8 @@
 - Add tests for network callback lifecycle, probe timeouts, consecutive failure reset and service restart.
 - Add probe endpoint configuration/fallback and avoid classifying a single endpoint outage as device-wide internet failure.
 - Add a user-controlled quality threshold and monitoring interval.
-- Physical-device validation across OEMs and Android versions.
+- Physical-device validation of Accessibility node labels and switch states across OEMs/locales and Android versions.
+- Review AccessibilityService policy and Play distribution requirements before publishing.
 - Release signing and distribution hardening.
 
 ## Verification
