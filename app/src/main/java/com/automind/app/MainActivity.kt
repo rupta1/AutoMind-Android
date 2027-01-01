@@ -13,21 +13,35 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.automind.app.automation.ConnectivityGuardianService
 import com.automind.app.automation.ConnectivityPanelAssistantService
 import com.automind.app.engine.AutomationEngine
-import com.automind.app.engine.PolicyEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
 import java.text.DateFormat
 import java.util.Date
+
+private val Night = Color(0xFF080D18)
+private val Panel = Color(0xFF121B2B)
+private val PanelRaised = Color(0xFF182438)
+private val Accent = Color(0xFF54D6C5)
+private val Blue = Color(0xFF6D9EFF)
+private val Muted = Color(0xFF9BAAC0)
+private val Good = Color(0xFF54D6A0)
+private val Warning = Color(0xFFFFC36B)
 
 class MainActivity : ComponentActivity() {
     private lateinit var monitor: NetworkMonitor
@@ -73,162 +87,174 @@ class MainActivity : ComponentActivity() {
         events = store.recent()
         refreshGuardianState()
         setContent {
-            MaterialTheme {
-                val advice = PolicyEngine.evaluate(snapshot)
-                Scaffold { padding ->
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text("AutoMind", style = MaterialTheme.typography.headlineLarge)
-                        Text("Standalone device intelligence · no ADB / Shizuku / root")
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Accent,
+                    secondary = Blue,
+                    background = Night,
+                    surface = Panel,
+                    surfaceVariant = PanelRaised,
+                    onPrimary = Night,
+                    onBackground = Color(0xFFF3F6FC),
+                    onSurface = Color(0xFFF3F6FC),
+                    onSurfaceVariant = Muted
+                )
+            ) {
+                SecurityDashboard()
+            }
+        }
+    }
 
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Connectivity", style = MaterialTheme.typography.titleMedium)
-                                Text(snapshot.summary, style = MaterialTheme.typography.titleLarge)
-                                Text("Transport: ${snapshot.transport} · Metered: ${snapshot.metered}")
-                                Text("Android validated internet: ${snapshot.validatedInternet}")
+    @Composable
+    private fun SecurityDashboard() {
+        val online = snapshot.validatedInternet
+        val protectionOn = guardianRunning && panelAssistantEnabled && autoBackgroundRecovery
+        Scaffold(
+            containerColor = Night,
+            bottomBar = {
+                NavigationBar(containerColor = Panel, contentColor = Accent) {
+                    NavigationBarItem(selected = true, onClick = {}, icon = { Text("⌂") }, label = { Text("Home") })
+                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Protection settings are shown on Home."); events = store.recent() }, icon = { Text("◈") }, label = { Text("Protection") })
+                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Event history is available below on Home."); events = store.recent() }, icon = { Text("◷") }, label = { Text("Activity") })
+                }
+            }
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState())
+                    .padding(padding).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("THIEFTETHER", color = Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("Device protection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Surface(shape = CircleShape, color = PanelRaised) {
+                        Text("🛡", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(26.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = if (protectionOn) Good.copy(alpha = .15f) else Warning.copy(alpha = .15f), shape = RoundedCornerShape(50)) {
+                                Text(if (protectionOn) "  PROTECTION ACTIVE  " else "  SETUP REQUIRED  ", modifier = Modifier.padding(vertical = 7.dp), color = if (protectionOn) Good else Warning, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
+                            Spacer(Modifier.weight(1f))
+                            Text("● LIVE", color = if (guardianRunning) Good else Muted, style = MaterialTheme.typography.labelSmall)
                         }
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Network guardian", style = MaterialTheme.typography.titleMedium)
-                                Text(if (guardianRunning) "Foreground monitoring active" else "Foreground monitoring stopped")
-                                Text(guardianStatus)
-                                Text("HTTP reachability: ${if (latency >= 0) "${latency} ms" else "Not measured"}")
-                                Text("Consecutive probe failures: $failures")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { startGuardian() }, enabled = !guardianRunning) { Text("Start monitoring") }
-                                    OutlinedButton(onClick = { stopGuardian() }, enabled = guardianRunning) { Text("Stop") }
-                                }
-                                OutlinedButton(onClick = { openConnectivityPanel() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Open Android internet controls")
-                                }
-                                Text(
-                                    "Android does not allow normal apps to silently toggle Wi-Fi or mobile data. AutoMind monitors quality and opens system controls when radio changes need your approval.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                        Text(if (protectionOn) "Your device is being monitored" else "Activate your protection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Internet-off protection watches connectivity and starts recovery when an outage is detected.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (online) "Internet connected" else "Internet unavailable", color = if (online) Good else Warning, fontWeight = FontWeight.SemiBold)
+                                Text("Network: ${snapshot.transport}", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
+                            Button(
+                                onClick = { if (guardianRunning) stopGuardian() else startGuardian() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Night),
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text(if (guardianRunning) "Stop monitor" else "Start protection", fontWeight = FontWeight.Bold) }
                         }
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Connectivity Panel Assistant", style = MaterialTheme.typography.titleMedium)
-                                Text("Optional accessibility helper for Android's Internet connectivity panel.")
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Enable panel assistant")
-                                        Text("Enables Wi-Fi first, then mobile networks after your recovery request.", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Switch(checked = panelAssistantEnabled, onCheckedChange = {
-                                        panelAssistantEnabled = it
-                                        getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
-                                            .edit().putBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, it)
-                                            .putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, false).apply()
-                                        panelAssistantStatus = if (it) "Opt-in enabled. Accessibility access is still required." else "Panel assistant disabled."
-                                        store.append("PANEL ASSISTANT", panelAssistantStatus)
-                                        events = store.recent()
-                                    })
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Automatic background recovery")
-                                        Text("Automatically checks internet in the background and requests recovery when a sustained outage is detected. No recovery button or notification tap is required. Android may still block system-panel automation while the device is locked.", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Switch(checked = autoBackgroundRecovery, onCheckedChange = {
-                                        autoBackgroundRecovery = it
-                                        getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
-                                            .edit().putBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, it).apply()
-                                        if (it) startGuardian()
-                                        store.append("AUTO RECOVERY", if (it) "Background outage detection enabled." else "Background outage detection disabled.")
-                                        events = store.recent()
-                                    })
-                                }
-                                Text("Accessibility permission: ${if (panelAccessibilityGranted) "Enabled" else "Not enabled"}")
-                                Text("Battery optimization exemption: ${if (batteryOptimizationExempt) "Granted" else "Not granted"}")
-                                Text(panelAssistantStatus, style = MaterialTheme.typography.bodySmall)
-                                OutlinedButton(onClick = {
-                                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Configure Accessibility Service")
-                                }
-                                OutlinedButton(onClick = {
-                                    val pm = getSystemService(POWER_SERVICE) as PowerManager
-                                    if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                                        runCatching {
-                                            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(android.net.Uri.parse("package:$packageName")))
-                                        }.onFailure {
-                                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                        }
-                                    }
-                                    refreshPanelAssistantState()
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Allow background operation")
-                                }
-                                Text(
-                                    "Recovery is triggered automatically by the running guardian; no manual recovery action is required. The foreground-service notification is required by Android for continuous monitoring and is not a recovery prompt. Android may block opening or controlling the Internet panel over the lock screen; AutoMind does not bypass device security. Only Wi-Fi and Mobile networks controls in Android System UI/Settings are considered, and uncertain controls are left untouched.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Automation policies", style = MaterialTheme.typography.titleMedium)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Automation engine")
-                                        Text("Control AutoMind-owned background work", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Switch(checked = automationState.enabled, onCheckedChange = {
-                                        automationState = automation.setEnabled(it)
-                                        store.append("AUTOMATION", automationState.lastDecision)
-                                        events = store.recent()
-                                    })
-                                }
-                                HorizontalDivider()
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Metered network protection")
-                                        Text("Defer AutoMind network-sensitive jobs on metered connections", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Switch(checked = automationState.pauseTransfersOnMetered, onCheckedChange = {
-                                        automationState = automation.setMeteredRule(it)
-                                        store.append("AUTOMATION", automationState.lastDecision)
-                                        events = store.recent()
-                                    })
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Low-battery conservation")
-                                        Text("Defer nonessential AutoMind maintenance below ${automationState.batteryThreshold}%", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Switch(checked = automationState.conserveWorkBelowBattery, onCheckedChange = {
-                                        automationState = automation.setBatteryRule(it)
-                                        store.append("AUTOMATION", automationState.lastDecision)
-                                        events = store.recent()
-                                    })
-                                }
-                                Text("Battery: ${if (automationState.batteryPercent >= 0) "${automationState.batteryPercent}%" else "Waiting"}")
-                                Text(automationState.lastDecision, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Local event history", style = MaterialTheme.typography.titleMedium)
-                                    TextButton(onClick = { store.clear(); events = emptyList() }) { Text("Clear") }
-                                }
-                                if (events.isEmpty()) Text("No events recorded.")
-                                events.forEach { event ->
-                                    Text("${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.timestamp))} · ${event.category}")
-                                    Text(event.message, style = MaterialTheme.typography.bodySmall)
-                                    HorizontalDivider()
-                                }
-                                Text("Stored locally · maximum 100 events", style = MaterialTheme.typography.bodySmall)
-                            }
+                        HorizontalDivider(color = Muted.copy(alpha = .18f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Metric("Latency", if (latency >= 0) "${latency} ms" else "—")
+                            Metric("Failed probes", failures.toString())
+                            Metric("Guardian", if (guardianRunning) "Running" else "Stopped")
                         }
                     }
                 }
+                SectionHeading("CORE PROTECTION", "Your first line of defence")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = Accent.copy(alpha = .13f), shape = RoundedCornerShape(13.dp)) {
+                                Text("⌁", modifier = Modifier.padding(12.dp), color = Accent, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Internet-Off Protection", fontWeight = FontWeight.SemiBold)
+                                Text("Automatic connectivity recovery", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (autoBackgroundRecovery) "ON" else "OFF", color = if (autoBackgroundRecovery) Good else Warning, fontWeight = FontWeight.Bold)
+                        }
+                        SettingSwitch("Panel assistant", "Allows the opted-in accessibility helper to handle supported system controls.", panelAssistantEnabled) { enabled ->
+                            panelAssistantEnabled = enabled
+                            getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE).edit()
+                                .putBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, enabled)
+                                .putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, false).apply()
+                            panelAssistantStatus = if (enabled) "Panel assistant enabled. Accessibility access is required." else "Panel assistant disabled."
+                            store.append("PANEL ASSISTANT", panelAssistantStatus); events = store.recent()
+                        }
+                        SettingSwitch("Automatic background recovery", "Detect outages and trigger recovery without tapping a notification.", autoBackgroundRecovery) { enabled ->
+                            autoBackgroundRecovery = enabled
+                            getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+                                .edit().putBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, enabled).apply()
+                            if (enabled) startGuardian()
+                            store.append("AUTO RECOVERY", if (enabled) "Automatic background recovery enabled." else "Automatic background recovery disabled.")
+                            events = store.recent()
+                        }
+                        Text(panelAssistantStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Color.White),
+                            shape = RoundedCornerShape(13.dp)
+                        ) { Text(if (panelAccessibilityGranted) "Accessibility settings · enabled" else "Enable accessibility service") }
+                        OutlinedButton(
+                            onClick = {
+                                val pm = getSystemService(POWER_SERVICE) as PowerManager
+                                if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                                    runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(android.net.Uri.parse("package:$packageName"))) }
+                                        .onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                }
+                                refreshPanelAssistantState()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(13.dp)
+                        ) { Text(if (batteryOptimizationExempt) "Background allowance · granted" else "Allow background operation") }
+                        Text("Accessibility: ${if (panelAccessibilityGranted) "Enabled" else "Required"}  •  Battery exemption: ${if (batteryOptimizationExempt) "Granted" else "Not granted"}", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Android may restrict system-panel interaction while locked. Monitoring remains provided by the foreground guardian.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                SectionHeading("SECURITY MODULES", "Planned protection layers")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureCard("⌖", "Find device", "Location & last seen", Modifier.weight(1f))
+                    FeatureCard("↯", "Theft alarm", "Motion & unplug alerts", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FeatureCard("▣", "SIM security", "SIM change alerts", Modifier.weight(1f))
+                    FeatureCard("⌑", "Remote actions", "Lock & lost mode", Modifier.weight(1f))
+                }
+                SectionHeading("DEVICE HEALTH", "Background readiness")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HealthRow("Foreground guardian", if (guardianRunning) "Running" else "Stopped", guardianRunning)
+                        HealthRow("Accessibility service", if (panelAccessibilityGranted) "Enabled" else "Needs setup", panelAccessibilityGranted)
+                        HealthRow("Battery exemption", if (batteryOptimizationExempt) "Granted" else "Recommended", batteryOptimizationExempt)
+                        HealthRow("Internet", if (online) "Validated" else "Not validated", online)
+                        Text(guardianStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                SectionHeading("RECENT ACTIVITY", "On-device event history")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Security timeline", fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { store.clear(); events = emptyList() }) { Text("Clear") }
+                        }
+                        if (events.isEmpty()) Text("No activity recorded yet.", color = Muted)
+                        events.take(8).forEach { event ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("${event.category}  ·  ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.timestamp))}", color = Accent, style = MaterialTheme.typography.labelSmall)
+                                Text(event.message, color = Color(0xFFD5DDEC), style = MaterialTheme.typography.bodySmall)
+                            }
+                            HorizontalDivider(color = Muted.copy(alpha = .15f))
+                        }
+                        Text("Stored locally · maximum 100 events", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text("THIEFTETHER  •  YOUR PHONE. ALWAYS PROTECTED.", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -237,25 +263,18 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4201)
-            guardianStatus = "Allow notifications, then press Start monitoring again."
+            guardianStatus = "Allow notifications, then start protection again."
             return
         }
         val intent = Intent(this, ConnectivityGuardianService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        guardianStatus = "Starting foreground monitor…"
+        guardianStatus = "Starting foreground protection…"
         refreshGuardianState()
     }
 
     private fun stopGuardian() {
         stopService(Intent(this, ConnectivityGuardianService::class.java))
         refreshGuardianState()
-    }
-
-    private fun openConnectivityPanel() {
-        val panel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
-        runCatching { startActivity(Intent(panel)) }
-            .onFailure { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
     }
 
     private fun refreshGuardianState() {
@@ -298,6 +317,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshGuardianState()
         refreshPanelAssistantState()
     }
 
@@ -308,9 +328,7 @@ class MainActivity : ComponentActivity() {
         panelAssistantStatus = prefs.getString(ConnectivityPanelAssistantService.KEY_STATUS, "Not configured.") ?: "Not configured."
         val power = getSystemService(POWER_SERVICE) as PowerManager
         batteryOptimizationExempt = power.isIgnoringBatteryOptimizations(packageName)
-        val enabled = android.provider.Settings.Secure.getString(
-            contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
+        val enabled = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val component = ComponentName(this, ConnectivityPanelAssistantService::class.java).flattenToString()
         panelAccessibilityGranted = enabled.split(':').any { it.equals(component, ignoreCase = true) }
     }
@@ -321,5 +339,51 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(panelAssistantReceiver) }
         runCatching { unregisterReceiver(batteryReceiver) }
         super.onStop()
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, color = Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Column {
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun FeatureCard(symbol: String, title: String, description: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier.height(112.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(symbol, color = Accent, style = MaterialTheme.typography.titleLarge)
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun HealthRow(label: String, value: String, healthy: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), color = Color(0xFFD5DDEC), style = MaterialTheme.typography.bodyMedium)
+        Text("●  $value", color = if (healthy) Good else Warning, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }
