@@ -113,16 +113,36 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         labels: Set<String>,
         output: MutableList<AccessibilityNodeInfo>
     ) {
-        val cls = node.className?.toString().orEmpty()
         val description = node.contentDescription?.toString().orEmpty().lowercase()
-        val text = node.text?.toString().orEmpty().lowercase()
+        val text = node.text?.toString().orEmpty().trim().lowercase()
+        val labelMatch = labels.any { label ->
+            description.contains(label) || text == label
+        }
+        if (labelMatch) {
+            // OEM panels often expose the label and the switch as sibling nodes.
+            // Inspect only this labelled row and its immediate parent, not the
+            // whole window, so an unrelated toggle cannot be selected.
+            collectInteractiveControls(node, output)
+            node.parent?.let { parent -> collectInteractiveControls(parent, output) }
+        }
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { child -> collectSwitchCandidates(child, labels, output) }
+        }
+    }
+
+    private fun collectInteractiveControls(
+        node: AccessibilityNodeInfo,
+        output: MutableList<AccessibilityNodeInfo>
+    ) {
+        val cls = node.className?.toString().orEmpty()
         val isSwitch = cls.contains("switch", ignoreCase = true) ||
             cls.contains("checkbox", ignoreCase = true) ||
             (node.isCheckable && node.isClickable)
-        val labelMatch = labels.any { label -> description.contains(label) || text == label }
-        if (isSwitch && labelMatch && node.isVisibleToUser) output += node
-        for (i in 0 until node.childCount) node.getChild(i)?.let { child ->
-            collectSwitchCandidates(child, labels, output)
+        if (isSwitch && node.isVisibleToUser && output.none { it == node }) {
+            output += node
+        }
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { child -> collectInteractiveControls(child, output) }
         }
     }
 
