@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     private var shizukuMessage by mutableStateOf("Shizuku permission has not been requested.")
     private var userServiceMessage by mutableStateOf("Privileged UserService is stopped.")
     private var userServiceIdentity by mutableStateOf("Not connected")
-    private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
+    private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")\n    private var recoveryStatus by mutableStateOf("Recovery is idle.")
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals.", false))
 
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
             onPermissionMessage = { shizukuMessage = it }
         )
         userServiceController = ShizukuUserServiceController(packageName) { message ->
-            runOnUiThread { userServiceMessage = message }
+            runOnUiThread {\n                userServiceMessage = message\n                if (message == "Privileged service connected." && automationState.autoRestoreConnectivity) attemptOfflineRecovery()\n            }
         }
 
         setContent {
@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                                         runOnUiThread { userServiceDiagnostics = result }
                                     } }
                                 ) { Text("Run UserService diagnostics") }
-                                Text(userServiceDiagnostics, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                Text(userServiceDiagnostics, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)\n                                Text("Recovery: $recoveryStatus", style = MaterialTheme.typography.bodySmall)
                                 Text(
                                     "The service runs with Shizuku's granted shell/root identity. It exposes only fixed read-only diagnostics.",
                                     style = MaterialTheme.typography.bodySmall
@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity() {
         if (now - lastRecoveryAttemptAt < 60_000L) return
         lastRecoveryAttemptAt = now
         if (!shizukuStatus.available || !shizukuStatus.authorized) {
-            store.append("RECOVERY", "Recovery blocked: Shizuku is unavailable or permission is missing.")
+            recoveryStatus = "Blocked: Shizuku unavailable or permission missing."\n            store.append("RECOVERY", recoveryStatus)
             events = store.recent()
             return
         }
@@ -287,21 +287,21 @@ class MainActivity : ComponentActivity() {
                      radio.contains("Wi-Fi is not enabled", true))
                 val mobileDisabled = radio.contains("MOBILE_DATA_STATE_BEGIN") &&
                     radio.substringAfter("MOBILE_DATA_STATE_BEGIN").substringBefore("MOBILE_DATA_STATE_END").trim() == "0"
-                store.append("RECOVERY", "Radio state before recovery: ${radio.take(900)}")
+                recoveryStatus = "Radio states inspected; applying only confirmed disabled-radio actions."\n                store.append("RECOVERY", "Radio state before recovery: ${radio.take(900)}")
                 if (wifiDisabled) userServiceController.executeAction("enable_wifi") { result ->
-                    runOnUiThread { store.append("RECOVERY", "Wi-Fi enable result: $result"); events = store.recent() }
+                    runOnUiThread { recoveryStatus = "Wi-Fi request returned; awaiting state verification."; store.append("RECOVERY", "Wi-Fi enable result: $result"); events = store.recent() }
                 }
                 if (mobileDisabled) userServiceController.executeAction("enable_mobile_data") { result ->
-                    runOnUiThread { store.append("RECOVERY", "Mobile-data enable result: $result"); events = store.recent() }
+                    runOnUiThread { recoveryStatus = "Mobile-data request returned; awaiting state verification."; store.append("RECOVERY", "Mobile-data enable result: $result"); events = store.recent() }
                 }
                 if (!wifiDisabled && !mobileDisabled) {
-                    store.append("RECOVERY", "Radio state could not be confidently identified as disabled; no radio command sent.")
+                    recoveryStatus = "No confirmed disabled radio; no action sent."\n                    store.append("RECOVERY", recoveryStatus)
                     events = store.recent()
                 }
                 window.decorView.postDelayed({
                     userServiceController.inspectRadioState { after ->
                         runOnUiThread {
-                            store.append("RECOVERY", "Radio state after recovery request: ${after.take(900)}")
+                            val wifiEnabled = after.contains("Wi-Fi is enabled", true) || after.contains("Wi-Fi enabled", true)\n                            val mobileEnabled = after.substringAfter("MOBILE_DATA_STATE_BEGIN").substringBefore("MOBILE_DATA_STATE_END").trim() == "1"\n                            recoveryStatus = "Radio check: Wi-Fi ${if (wifiEnabled) "enabled" else "unknown/off"}; mobile data ${if (mobileEnabled) "enabled" else "unknown/off"}. Internet: ${if (snapshot.validatedInternet) "verified" else "not yet validated"}."\n                            store.append("RECOVERY", "Radio state after recovery request: ${after.take(900)}")
                             events = store.recent()
                         }
                     }
