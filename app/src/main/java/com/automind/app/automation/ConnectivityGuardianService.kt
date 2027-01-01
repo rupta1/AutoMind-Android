@@ -93,7 +93,7 @@ class ConnectivityGuardianService : Service() {
         connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         store = MonitoringStore(this)
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Starting network monitor…"))
+        startForeground(NOTIFICATION_ID, notification("Starting protection monitor…"))
         runCatching { connectivity.registerDefaultNetworkCallback(callback) }
             .onFailure { publish("Could not register network callback: ${it.message}") }
         activeNetwork = connectivity.activeNetwork
@@ -216,7 +216,7 @@ class ConnectivityGuardianService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("AutoMind · Network guardian")
+            .setContentTitle("ThiefTether · Protection monitor")
             .setContentText(message.take(100))
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(open)
@@ -229,8 +229,8 @@ class ConnectivityGuardianService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel(CHANNEL_ID, "AutoMind network guardian", NotificationManager.IMPORTANCE_LOW)
-            val recoveryChannel = NotificationChannel(RECOVERY_CHANNEL_ID, "AutoMind recovery alerts", NotificationManager.IMPORTANCE_HIGH)
+            val channel = NotificationChannel(CHANNEL_ID, "ThiefTether network guardian", NotificationManager.IMPORTANCE_LOW)
+            val recoveryChannel = NotificationChannel(RECOVERY_CHANNEL_ID, "ThiefTether recovery alerts", NotificationManager.IMPORTANCE_HIGH)
             manager.createNotificationChannel(channel)
             manager.createNotificationChannel(recoveryChannel)
         }
