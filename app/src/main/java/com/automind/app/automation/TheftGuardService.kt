@@ -109,9 +109,7 @@ class TheftGuardService : Service(), SensorEventListener {
             }
         }
         runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-            } else @Suppress("DEPRECATION") (getSystemService(VIBRATOR_SERVICE) as Vibrator)
+            val vibrator = getVibrator()
             if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 900), 0))
             else @Suppress("DEPRECATION") vibrator.vibrate(longArrayOf(0, 500, 250, 500, 250, 900), 0)
         }
@@ -124,9 +122,7 @@ class TheftGuardService : Service(), SensorEventListener {
         runCatching { tone?.release() }
         tone = null
         runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-            } else @Suppress("DEPRECATION") (getSystemService(VIBRATOR_SERVICE) as Vibrator)
+            val vibrator = getVibrator()
             vibrator.cancel()
         }
         getSystemService(NotificationManager::class.java).cancel(ALERT_ID)
@@ -134,6 +130,14 @@ class TheftGuardService : Service(), SensorEventListener {
             .putBoolean(KEY_ARMED, false).putBoolean(KEY_ALERT_ACTIVE, false).apply()
         store.append("THEFT GUARD", "Theft Guard disarmed by the user.")
     }
+
+    @Suppress("DEPRECATION")
+    private fun getVibrator(): Vibrator =
+        if (Build.VERSION.SDK_INT >= 31) {
+            (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+        } else {
+            getSystemService(VIBRATOR_SERVICE) as Vibrator
+        }
 
     private fun notification(message: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
