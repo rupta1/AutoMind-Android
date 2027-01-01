@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.ContactEmergency
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Security
@@ -48,6 +51,7 @@ import com.automind.app.automation.ConnectivityPanelAssistantService
 import com.automind.app.engine.AutomationEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
+import com.automind.app.security.TrustedContactStore
 import java.text.DateFormat
 import java.util.Date
 
@@ -64,6 +68,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var monitor: NetworkMonitor
     private lateinit var store: MonitoringStore
     private lateinit var automation: AutomationEngine
+    private lateinit var trustedContacts: TrustedContactStore
+    private var contactName by mutableStateOf("")
+    private var contactPhone by mutableStateOf("")
+    private var contactSaved by mutableStateOf(false)
     private var snapshot by mutableStateOf(NetworkMonitor.Snapshot(false, false, "Unknown", true))
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var guardianRunning by mutableStateOf(false)
@@ -100,6 +108,8 @@ class MainActivity : ComponentActivity() {
         monitor = NetworkMonitor(this)
         store = MonitoringStore(this)
         automation = AutomationEngine(this)
+        trustedContacts = TrustedContactStore(this)
+        trustedContacts.get()?.let { contactName = it.name; contactPhone = it.phone; contactSaved = true }
         automationState = automation.current()
         events = store.recent()
         refreshGuardianState()
@@ -241,6 +251,83 @@ class MainActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FeatureCard(Icons.Outlined.SimCard, "SIM security", "SIM change alerts", Modifier.weight(1f))
                     FeatureCard(Icons.Outlined.Lock, "Remote actions", "Lock & lost mode", Modifier.weight(1f))
+                }
+                SectionHeading("EMERGENCY CONTACT", "A trusted person to notify")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.ContactEmergency, contentDescription = "Emergency contact", tint = Accent, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Trusted contact", fontWeight = FontWeight.SemiBold)
+                                Text("Saved only on this device", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (contactSaved) Text("SAVED", color = Good, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedTextField(
+                            value = contactName,
+                            onValueChange = { contactName = it; contactSaved = false },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Contact name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        OutlinedTextField(
+                            value = contactPhone,
+                            onValueChange = { contactPhone = it; contactSaved = false },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Phone number with country code") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Button(
+                            onClick = {
+                                if (trustedContacts.save(contactName, contactPhone)) {
+                                    contactSaved = true
+                                    store.append("CONTACT", "Trusted emergency contact saved on this device.")
+                                    events = store.recent()
+                                } else {
+                                    contactSaved = false
+                                    guardianStatus = "Enter a contact name and a valid phone number (7–15 digits)."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Save trusted contact") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    trustedContacts.clear()
+                                    contactName = ""
+                                    contactPhone = ""
+                                    contactSaved = false
+                                    store.append("CONTACT", "Trusted emergency contact removed.")
+                                    events = store.recent()
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Remove") }
+                            OutlinedButton(
+                                onClick = {
+                                    val saved = trustedContacts.get()
+                                    if (saved != null) {
+                                        val message = "ThiefTether security update: ${saved.name}, this is a user-initiated device security status message. Internet status: ${if (snapshot.validatedInternet) "available" else "unavailable"}. Protection: ${if (guardianRunning) "running" else "stopped"}. Please contact the device owner."
+                                        val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(saved.phone)}"))
+                                            .putExtra("sms_body", message)
+                                        runCatching { startActivity(sms) }
+                                    }
+                                },
+                                enabled = contactSaved,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Share status")
+                            }
+                        }
+                        Text("ThiefTether does not send messages automatically. Sharing opens your SMS app for your review and confirmation.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 SectionHeading("DEVICE HEALTH", "Background readiness")
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
