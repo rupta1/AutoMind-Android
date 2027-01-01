@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private var userServiceIdentity by mutableStateOf("Not connected")
     private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
-    private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals."))
+    private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals.", false))
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -125,6 +125,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Switch(checked = automationState.pauseTransfersOnMetered, onCheckedChange = {
                                         automationState = automation.setMeteredRule(it)
+                                        store.append("AUTOMATION", automationState.lastDecision)
+                                        events = store.recent()
+                                    })
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Offline connectivity recovery")
+                                        Text("When offline, request Wi-Fi and mobile data activation through Shizuku", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = automationState.autoRestoreConnectivity, onCheckedChange = {
+                                        automationState = automation.setAutoRestoreConnectivity(it)
                                         store.append("AUTOMATION", automationState.lastDecision)
                                         events = store.recent()
                                     })
@@ -235,7 +246,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (this@MainActivity.snapshot != snapshot) {
                         this@MainActivity.snapshot = snapshot
-                        automationState = automation.updateNetwork(snapshot.metered)
+                        automationState = automation.updateNetwork(snapshot.metered)\n                        if ((!snapshot.connected || !snapshot.validatedInternet) && automationState.autoRestoreConnectivity) attemptOfflineRecovery()
                         store.append("NETWORK", "${snapshot.summary}; ${snapshot.transport}; metered=${snapshot.metered}")
                         store.append("AUTOMATION", automationState.lastDecision)
                         events = store.recent()
@@ -252,7 +263,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() {
+    private fun attemptOfflineRecovery() {\n        if (!automationState.autoRestoreConnectivity || !shizukuStatus.available || !shizukuStatus.authorized) {\n            store.append("RECOVERY", "Offline recovery unavailable: enable Shizuku and grant AutoMind permission.")\n            events = store.recent()\n            return\n        }\n        if (!userServiceController.isConnected()) {\n            userServiceController.bind()\n            return\n        }\n        userServiceController.executeAction("enable_wifi") { wifi ->\n            runOnUiThread {\n                store.append("RECOVERY", "Wi-Fi enable request: $wifi")\n                events = store.recent()\n            }\n        }\n        userServiceController.executeAction("enable_mobile_data") { mobile ->\n            runOnUiThread {\n                store.append("RECOVERY", "Mobile-data enable request: $mobile")\n                events = store.recent()\n            }\n        }\n    }\n\n    override fun onDestroy() {
         userServiceController.close()
         super.onDestroy()
     }
