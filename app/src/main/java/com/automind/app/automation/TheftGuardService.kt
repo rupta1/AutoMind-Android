@@ -114,7 +114,7 @@ class TheftGuardService : Service(), SensorEventListener {
 
     private fun disarm() {
         alarmActive = false
-        runCatching { tone?.stop() }
+        runCatching { tone?.stopTone() }
         runCatching { tone?.release() }
         tone = null
         runCatching {
