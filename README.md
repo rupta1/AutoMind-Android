@@ -1,18 +1,20 @@
 # AutoMind Android
 
-Local-first Android device monitoring app built with Kotlin, Jetpack Compose and Shizuku.
+Local-first Android device monitoring and diagnostics built with Kotlin, Jetpack Compose and Shizuku.
 
 ## Current implementation
-- Native Kotlin / Compose dashboard.
-- Android default-network observation: transport, validated internet and metered status.
-- Advisory network policy assessment.
-- Shizuku availability, authorization and privilege detection.
-- Fixed allow-list of read-only Shizuku network diagnostics.
-- Bounded app-private local event history (100 events).
+- Live Android default-network observation and advisory connectivity assessment.
+- Shizuku binder lifecycle and explicit permission request handling.
+- AIDL-based privileged UserService running under the Shizuku shell/root identity.
+- Fixed allow-list of read-only diagnostics: network interfaces, default routes, Wi-Fi and connectivity services.
+- App-private event history bounded to 100 entries.
 
 ## Build
 JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26.
 Open in Android Studio and sync Gradle. A Gradle wrapper is not included yet.
 
 ## Safety
-AutoMind currently observes state and runs read-only diagnostics only. It does not automatically toggle Wi-Fi, mobile data, airplane mode or other device settings. Build and device compatibility have not yet been verified.
+The privileged service accepts only diagnostic identifiers from a fixed allow-list. It does not accept arbitrary shell commands and does not change Wi-Fi, mobile data, airplane mode or other device settings. Recovery actions are not enabled.
+
+## Verification
+CI is configured to build a debug APK. A successful CI build and real-device Shizuku testing are still required before distribution.
