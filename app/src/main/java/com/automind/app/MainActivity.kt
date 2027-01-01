@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Enable panel assistant")
-                                        Text("Only acts after you request a recovery run.", style = MaterialTheme.typography.bodySmall)
+                                        Text("Enables Wi-Fi first, then mobile networks after your recovery request.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = panelAssistantEnabled, onCheckedChange = {
                                         panelAssistantEnabled = it
