@@ -86,6 +86,21 @@ class ShizukuUserServiceController(
         }
     }
 
+    fun runAllDiagnostics(onResult: (String) -> Unit) {
+        worker.execute {
+            val binder = remote
+            val result = if (binder == null) {
+                "Privileged service is not connected."
+            } else {
+                ALLOWED_IDS.joinToString("\n\n") { id ->
+                    runCatching { "[$id]\n${binder.runDiagnostic(id)}" }
+                        .getOrElse { "[$id]\nFailed: ${it.message ?: it.javaClass.simpleName}" }
+                }.take(20_000)
+            }
+            onResult(result)
+        }
+    }
+
     fun unbind() {
         if (!binding && remote == null) return
         remote = null
