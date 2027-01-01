@@ -10,13 +10,15 @@ Local-first Android device monitoring and diagnostics built with Kotlin, Jetpack
 - App-private event history bounded to 100 entries.
 - Local automation engine with persistent policy toggles, battery/network triggers, and decision auditing.
 - Automatic metered-network transfer gating and low-battery maintenance deferral for AutoMind-owned workloads.
+- WorkManager-backed periodic health-maintenance worker (15-minute minimum interval).
+- Background worker checks automation state, battery threshold, metered-network policy and app-private free storage; it defers when policy conditions require it.
 
 ## Build
 JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26.
 Open in Android Studio and sync Gradle. A Gradle wrapper is not included yet.
 
 ## Safety
-The privileged service accepts only diagnostic identifiers from a fixed allow-list. It does not accept arbitrary shell commands and does not change Wi-Fi, mobile data, airplane mode or other device settings. Automation currently controls AutoMind-owned workloads only. It does not change Android-wide settings or terminate other apps.
+The privileged service accepts only diagnostic identifiers from a fixed allow-list. It does not accept arbitrary shell commands and does not change Wi-Fi, mobile data, airplane mode or other device settings. Automation currently controls AutoMind-owned workloads only. The scheduled worker performs a safe health check and policy-based deferral; it does not yet execute device-wide optimizations. It does not change Android-wide settings or terminate other apps.
 
 ## Verification
 CI is configured to build a debug APK. A successful CI build and real-device Shizuku testing are still required before distribution.
