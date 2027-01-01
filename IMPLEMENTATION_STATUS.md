@@ -8,11 +8,11 @@
 - AIDL contract for a separate privileged UserService process.
 - UserService binding, connection state, identity inspection and clean unbind.
 - Fixed allow-list of read-only diagnostics executed inside the UserService: interfaces, default routes, Wi-Fi and connectivity.
-- Bounded app-private event history.
+- Bounded app-private event history.\n- Local automation engine with persistent enable/disable policies.\n- Battery and metered-network event evaluation.\n- Automatic policy state changes for AutoMind-owned transfer and maintenance workloads, with audit events.
 - GitHub Actions workflow configured to build and upload a debug APK.
 
 ## Remaining
-- Build and fix any compilation or dependency issues revealed by CI.
+- Expand action adapters so policies can control real AutoMind-managed jobs and services.\n- Build and fix any compilation or dependency issues revealed by CI.
 - Add binder-death reconnection/rebind policy and stronger service-call timeout handling.
 - Add automated tests and physical-device compatibility validation.
 - Design user-approved recovery actions with capability checks, confirmation, audit log, rate limits and rollback.
