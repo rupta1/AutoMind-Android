@@ -1,6 +1,12 @@
 # AutoMind implementation status
 
 ## Implemented in source
+- Opt-in background outage detection inside the persistent foreground guardian.
+- Debounce of network-loss events, two consecutive failed probe threshold, and five-minute notification cooldown.
+- High-importance recovery notification with explicit Open recovery action.
+- Notification-tap trampoline opens the Android Internet panel and activates the previously opted-in panel assistant flow.
+- Optional REQUEST_IGNORE_BATTERY_OPTIMIZATIONS user-consent flow and UI status.
+- Android 13+ notification permission request before starting the guardian.
 - Kotlin + Jetpack Compose standalone dashboard.
 - Removed Shizuku API/provider dependencies, Shizuku provider declaration, AIDL contract and Shizuku UserService/controller sources.
 - No root, ADB, Wireless Debugging or Shizuku runtime dependency.
@@ -25,6 +31,8 @@
 - This implementation does not bypass restrictions through hidden APIs, shell, accessibility, root, ADB or Shizuku.
 - It therefore does not claim to automatically turn radios on or switch the system-wide default network.
 - The foreground service is user-started; it is not guaranteed to survive force-stop, OEM process killing or all battery restrictions.
+- Background activity launch restrictions prevent reliably opening the Internet panel without user interaction; outage detection therefore posts a notification and requires a tap on Open recovery.
+- Battery-optimization exemption is optional and user-controlled; it does not override force-stop or OEM-specific restrictions.
 - Android/Google Play may require review/declaration for the specialUse foreground-service subtype.
 
 ## Remaining
