@@ -17,6 +17,7 @@ import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
 import com.automind.app.shizuku.ShizukuController
 import com.automind.app.shizuku.ShizukuStatus
+import com.automind.app.shizuku.ShizukuUserServiceController
 import com.automind.app.shizuku.readShizukuStatus
 import java.text.DateFormat
 import java.util.Date
@@ -26,10 +27,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnostics: DeviceDiagnostics
     private lateinit var store: MonitoringStore
     private lateinit var shizukuController: ShizukuController
+    private lateinit var userServiceController: ShizukuUserServiceController
 
     private var snapshot by mutableStateOf(NetworkMonitor.Snapshot(false, false, "Unknown", true))
     private var shizukuStatus by mutableStateOf(ShizukuStatus(false, false, "Unavailable"))
     private var shizukuMessage by mutableStateOf("Shizuku permission has not been requested.")
+    private var userServiceMessage by mutableStateOf("Privileged UserService is stopped.")
+    private var userServiceIdentity by mutableStateOf("Not connected")
     private var output by mutableStateOf("No diagnostic run yet.")
     private var running by mutableStateOf(false)
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
@@ -45,6 +49,9 @@ class MainActivity : ComponentActivity() {
             onStatusChanged = { shizukuStatus = it },
             onPermissionMessage = { shizukuMessage = it }
         )
+        userServiceController = ShizukuUserServiceController(packageName) { message ->
+            runOnUiThread { userServiceMessage = message }
+        }
 
         setContent {
             MaterialTheme {
@@ -94,6 +101,30 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Text(
                                     "Permission is requested through Shizuku's own confirmation UI. AutoMind does not grant itself access.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+
+                        ElevatedCard {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Privileged UserService", style = MaterialTheme.typography.titleMedium)
+                                Text(userServiceMessage)
+                                Text(userServiceIdentity, style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        enabled = shizukuStatus.available && shizukuStatus.authorized,
+                                        onClick = { userServiceController.bind() }
+                                    ) { Text("Start service") }
+                                    OutlinedButton(onClick = { userServiceController.inspectIdentity { result ->
+                                        runOnUiThread { userServiceIdentity = result }
+                                    } }) { Text("Check identity") }
+                                    TextButton(onClick = { userServiceController.unbind(); userServiceIdentity = "Not connected" }) {
+                                        Text("Stop")
+                                    }
+                                }
+                                Text(
+                                    "The service runs with Shizuku's granted shell/root identity. It exposes only fixed read-only diagnostics.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -164,6 +195,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         diagnostics.close()
+        userServiceController.close()
         super.onDestroy()
     }
 }
