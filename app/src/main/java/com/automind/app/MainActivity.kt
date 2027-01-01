@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Text(
-                            "Automatic recovery remains disabled. Only explicitly requested, read-only diagnostics are available.",
+                            "Local automation policies run automatically for AutoMind-managed workloads. Android-wide settings and other apps remain untouched.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
