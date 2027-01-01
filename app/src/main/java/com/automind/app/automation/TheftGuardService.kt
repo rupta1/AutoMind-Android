@@ -67,7 +67,8 @@ class TheftGuardService : Service(), SensorEventListener {
         super.onCreate()
         store = MonitoringStore(this)
         sensors = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER_WAKE_UP)
+        // Wake-up is a sensor flag, not a separate sensor type.
+        accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
             ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Theft Guard armed · monitoring movement and charging."))
@@ -124,8 +125,7 @@ class TheftGuardService : Service(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER &&
-            event?.sensor?.type != Sensor.TYPE_ACCELEROMETER_WAKE_UP) return
+        if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         if (!isArmedAndPastGrace() || alarmActive) return
 
         val x = event.values[0]
