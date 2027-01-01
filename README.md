@@ -7,7 +7,9 @@ Local-first Android device monitoring and diagnostics built with Kotlin, Jetpack
 - Shizuku binder lifecycle and explicit permission request handling.
 - AIDL-based privileged UserService running under the Shizuku shell/root identity.
 - Fixed allow-list of read-only diagnostics: network interfaces, default routes, Wi-Fi and connectivity services.
-- App-private event history bounded to 100 entries.\n- Local automation engine with persistent policy toggles, battery/network triggers, and decision auditing.\n- Automatic metered-network transfer gating and low-battery maintenance deferral for AutoMind-owned workloads.
+- App-private event history bounded to 100 entries.
+- Local automation engine with persistent policy toggles, battery/network triggers, and decision auditing.
+- Automatic metered-network transfer gating and low-battery maintenance deferral for AutoMind-owned workloads.
 
 ## Build
 JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26.
