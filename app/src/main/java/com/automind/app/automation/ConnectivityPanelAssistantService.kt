@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -166,8 +167,9 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
             prefs.edit().putBoolean(KEY_PENDING, true).putString(KEY_STAGE, STAGE_WIFI)
                 .putString(KEY_STATUS, "Waiting for Android Internet panel to become visible.")
                 .apply()
-            val panelIntent = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val panelAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+            val panelIntent = Intent(panelAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(panelIntent) }
                 .onFailure {
                     context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
