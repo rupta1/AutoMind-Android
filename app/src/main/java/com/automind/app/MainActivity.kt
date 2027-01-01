@@ -1,5 +1,6 @@
 package com.automind.app
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -250,6 +251,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startGuardian() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4201)
+            guardianStatus = "Allow notifications, then press Start monitoring again."
+            return
+        }
         val intent = Intent(this, ConnectivityGuardianService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         guardianStatus = "Starting foreground monitor…"
