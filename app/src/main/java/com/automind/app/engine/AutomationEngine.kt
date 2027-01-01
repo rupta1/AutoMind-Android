@@ -9,13 +9,13 @@ class AutomationEngine(context: Context) {
         val conserveWorkBelowBattery: Boolean, val batteryThreshold: Int,
         val batteryPercent: Int, val metered: Boolean,
         val backgroundTransfersPaused: Boolean, val maintenancePaused: Boolean,
-        val lastDecision: String
+        val lastDecision: String, val autoRestoreConnectivity: Boolean
     )
     private val prefs = context.applicationContext.getSharedPreferences("automind_automation", Context.MODE_PRIVATE)
     private var state = State(
         prefs.getBoolean("enabled", true), prefs.getBoolean("metered_rule", true),
         prefs.getBoolean("battery_rule", true), prefs.getInt("battery_threshold", 20).coerceIn(5, 50),
-        -1, false, false, false, "Waiting for device signals."
+        -1, false, false, false, "Waiting for device signals.", prefs.getBoolean("auto_restore_connectivity", false)
     )
     @Synchronized fun current() = state
     @Synchronized fun setEnabled(v: Boolean): State {
@@ -33,7 +33,7 @@ class AutomationEngine(context: Context) {
         state = state.copy(conserveWorkBelowBattery = v)
         return evaluate("Low-battery rule updated.")
     }
-    @Synchronized fun updateNetwork(v: Boolean): State { state = state.copy(metered = v); return evaluate("Network conditions evaluated.") }
+    @Synchronized fun setAutoRestoreConnectivity(v: Boolean): State {\n        prefs.edit().putBoolean("auto_restore_connectivity", v).apply()\n        state = state.copy(autoRestoreConnectivity = v)\n        return evaluate("Offline connectivity recovery ${if (v) "enabled" else "disabled"}.")\n    }\n    @Synchronized fun updateNetwork(v: Boolean): State { state = state.copy(metered = v); return evaluate("Network conditions evaluated.") }
     @Synchronized fun updateBattery(v: Int): State { state = state.copy(batteryPercent = v.coerceIn(0, 100)); return evaluate("Battery conditions evaluated.") }
     private fun evaluate(reason: String): State {
         val pauseTransfers = state.enabled && state.pauseTransfersOnMetered && state.metered
