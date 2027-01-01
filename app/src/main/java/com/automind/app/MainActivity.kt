@@ -264,10 +264,48 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private var lastRecoveryAttemptAt = 0L
+
     private fun attemptOfflineRecovery() {
-        if (!automationState.autoRestoreConnectivity || !shizukuStatus.available || !shizukuStatus.authorized) {
-            store.append("RECOVERY", "Offline recovery unavailable: enable Shizuku and grant AutoMind permission.")\n            events = store.recent()\n            return\n        }\n        if (!userServiceController.isConnected()) {\n            userServiceController.bind()\n            return\n        }\n        userServiceController.executeAction("enable_wifi") { wifi ->\n            runOnUiThread {\n                store.append("RECOVERY", "Wi-Fi enable request: $wifi")\n                events = store.recent()\n            }\n        }\n        userServiceController.executeAction("enable_mobile_data") { mobile ->\n            runOnUiThread {\n                store.append("RECOVERY", "Mobile-data enable request: $mobile")
-                events = store.recent()
+        if (!automationState.autoRestoreConnectivity || !automationState.enabled) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRecoveryAttemptAt < 60_000L) return
+        lastRecoveryAttemptAt = now
+        if (!shizukuStatus.available || !shizukuStatus.authorized) {
+            store.append("RECOVERY", "Recovery blocked: Shizuku is unavailable or permission is missing.")
+            events = store.recent()
+            return
+        }
+        if (!userServiceController.isConnected()) {
+            userServiceController.bind()
+            return
+        }
+        userServiceController.inspectRadioState { radio ->
+            runOnUiThread {
+                val wifiDisabled = radio.contains("WIFI_STATE_BEGIN") &&
+                    (radio.contains("Wi-Fi is disabled", true) || radio.contains("Wi-Fi disabled", true) ||
+                     radio.contains("Wi-Fi is not enabled", true))
+                val mobileDisabled = radio.contains("MOBILE_DATA_STATE_BEGIN") &&
+                    radio.substringAfter("MOBILE_DATA_STATE_BEGIN").substringBefore("MOBILE_DATA_STATE_END").trim() == "0"
+                store.append("RECOVERY", "Radio state before recovery: ${radio.take(900)}")
+                if (wifiDisabled) userServiceController.executeAction("enable_wifi") { result ->
+                    runOnUiThread { store.append("RECOVERY", "Wi-Fi enable result: $result"); events = store.recent() }
+                }
+                if (mobileDisabled) userServiceController.executeAction("enable_mobile_data") { result ->
+                    runOnUiThread { store.append("RECOVERY", "Mobile-data enable result: $result"); events = store.recent() }
+                }
+                if (!wifiDisabled && !mobileDisabled) {
+                    store.append("RECOVERY", "Radio state could not be confidently identified as disabled; no radio command sent.")
+                    events = store.recent()
+                }
+                window.decorView.postDelayed({
+                    userServiceController.inspectRadioState { after ->
+                        runOnUiThread {
+                            store.append("RECOVERY", "Radio state after recovery request: ${after.take(900)}")
+                            events = store.recent()
+                        }
+                    }
+                }, 8_000L)
             }
         }
     }
