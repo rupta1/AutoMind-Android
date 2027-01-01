@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private var shizukuMessage by mutableStateOf("Shizuku permission has not been requested.")
     private var userServiceMessage by mutableStateOf("Privileged UserService is stopped.")
     private var userServiceIdentity by mutableStateOf("Not connected")
+    private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
     private var output by mutableStateOf("No diagnostic run yet.")
     private var running by mutableStateOf(false)
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
@@ -123,6 +124,13 @@ class MainActivity : ComponentActivity() {
                                         Text("Stop")
                                     }
                                 }
+                                OutlinedButton(
+                                    enabled = shizukuStatus.available && shizukuStatus.authorized,
+                                    onClick = { userServiceController.runAllDiagnostics { result ->
+                                        runOnUiThread { userServiceDiagnostics = result }
+                                    } }
+                                ) { Text("Run UserService diagnostics") }
+                                Text(userServiceDiagnostics, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                                 Text(
                                     "The service runs with Shizuku's granted shell/root identity. It exposes only fixed read-only diagnostics.",
                                     style = MaterialTheme.typography.bodySmall
