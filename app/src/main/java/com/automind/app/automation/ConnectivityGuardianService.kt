@@ -113,13 +113,17 @@ class ConnectivityGuardianService : Service() {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (recoveryQueued || now - lastRecoveryQueuedAt < RECOVERY_COOLDOWN_MS) return
+        // Do not leave the guardian permanently locked after one unsuccessful
+        // attempt. Suppress duplicate triggers during the cooldown, then allow
+        // another recovery attempt if internet is still unavailable.
+        if (now - lastRecoveryQueuedAt < RECOVERY_COOLDOWN_MS) return
+        recoveryQueued = false
         recoveryQueued = true
         lastRecoveryQueuedAt = now
         prefs.edit()
             .putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, true)
             .putString(ConnectivityPanelAssistantService.KEY_STAGE, ConnectivityPanelAssistantService.STAGE_WIFI)
-            .putString(ConnectivityPanelAssistantService.KEY_STATUS, "Internet loss detected in background. Tap the recovery notification to open the Android Internet panel.")
+            .putString(ConnectivityPanelAssistantService.KEY_STATUS, "Internet loss detected in background. Automatically requesting the Android Internet panel.")
             .apply()
         store.append("AUTO RECOVERY", reason)
         sendBroadcast(Intent(ConnectivityPanelAssistantService.ACTION_AUTO_RECOVERY).setPackage(packageName))
@@ -246,10 +250,10 @@ class ConnectivityGuardianService : Service() {
         private const val RECOVERY_NOTIFICATION_ID = 7202
         private const val RECOVERY_CHANNEL_ID = "automind_recovery_alerts"
         private const val LOSS_DEBOUNCE_MS = 8_000L
-        private const val RECOVERY_COOLDOWN_MS = 5 * 60_000L
+        private const val RECOVERY_COOLDOWN_MS = 2 * 60_000L
         private const val PROBE_FAILURE_THRESHOLD = 2
         private const val PROBE_URL = "https://connectivitycheck.gstatic.com/generate_204"
-        private const val PROBE_INTERVAL_MS = 60_000L
+        private const val PROBE_INTERVAL_MS = 15_000L
         private const val PROBE_TIMEOUT_MS = 4_000
         private const val SLOW_LATENCY_MS = 1_500L
     }
