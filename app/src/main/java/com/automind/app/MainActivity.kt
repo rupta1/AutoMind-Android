@@ -101,6 +101,55 @@ class MainActivity : ComponentActivity() {
                         }
                         ElevatedCard {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Connectivity Panel Assistant", style = MaterialTheme.typography.titleMedium)
+                                Text("Optional accessibility helper for Android's Internet connectivity panel.")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Enable panel assistant")
+                                        Text("Only acts after you request a recovery run.", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = panelAssistantEnabled, onCheckedChange = {
+                                        panelAssistantEnabled = it
+                                        getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+                                            .edit().putBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, it)
+                                            .putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, false).apply()
+                                        panelAssistantStatus = if (it) "Opt-in enabled. Accessibility access is still required." else "Panel assistant disabled."
+                                        store.append("PANEL ASSISTANT", panelAssistantStatus)
+                                        events = store.recent()
+                                    })
+                                }
+                                Text("Accessibility permission: ${if (panelAccessibilityGranted) "Enabled" else "Not enabled"}")
+                                Text(panelAssistantStatus, style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = {
+                                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Configure Accessibility Service")
+                                }
+                                Button(
+                                    onClick = {
+                                        if (!panelAssistantEnabled) {
+                                            panelAssistantStatus = "Enable the opt-in switch first."
+                                        } else if (!panelAccessibilityGranted) {
+                                            panelAssistantStatus = "Enable AutoMind Connectivity Panel Assistant in Accessibility settings first."
+                                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                        } else {
+                                            ConnectivityPanelAssistantService.requestRecovery(this@MainActivity)
+                                            panelAssistantStatus = "Recovery requested. Waiting for the Android Internet panel."
+                                            store.append("PANEL ASSISTANT", panelAssistantStatus)
+                                            events = store.recent()
+                                        }
+                                    },
+                                    enabled = panelAssistantEnabled,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Run panel recovery") }
+                                Text(
+                                    "Scope: only the Wi-Fi and Mobile networks switches in Android System UI/Settings, only after you press Run panel recovery. AutoMind does not read or interact with other apps. Android/OEM panel layouts may prevent a switch from being identified; uncertain controls are left untouched.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        ElevatedCard {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Automation policies", style = MaterialTheme.typography.titleMedium)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
@@ -203,20 +252,41 @@ class MainActivity : ComponentActivity() {
             }
         })
         val guardianFilter = IntentFilter(ConnectivityGuardianService.ACTION_STATUS)
+        val panelFilter = IntentFilter(ConnectivityPanelAssistantService.ACTION_STATUS)
         val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(guardianReceiver, guardianFilter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(panelAssistantReceiver, panelFilter, Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(guardianReceiver, guardianFilter)
+            registerReceiver(panelAssistantReceiver, panelFilter)
             registerReceiver(batteryReceiver, batteryFilter)
         }
         refreshGuardianState()
+        refreshPanelAssistantState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPanelAssistantState()
+    }
+
+    private fun refreshPanelAssistantState() {
+        val prefs = getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+        panelAssistantEnabled = prefs.getBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, false)
+        panelAssistantStatus = prefs.getString(ConnectivityPanelAssistantService.KEY_STATUS, "Not configured.") ?: "Not configured."
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val component = ComponentName(this, ConnectivityPanelAssistantService::class.java).flattenToString()
+        panelAccessibilityGranted = enabled.split(':').any { it.equals(component, ignoreCase = true) }
     }
 
     override fun onStop() {
         monitor.stop()
         runCatching { unregisterReceiver(guardianReceiver) }
+        runCatching { unregisterReceiver(panelAssistantReceiver) }
         runCatching { unregisterReceiver(batteryReceiver) }
         super.onStop()
     }
