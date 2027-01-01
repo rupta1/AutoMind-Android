@@ -97,8 +97,16 @@ class ConnectivityGuardianService : Service() {
         runCatching { connectivity.registerDefaultNetworkCallback(callback) }
             .onFailure { publish("Could not register network callback: ${it.message}") }
         activeNetwork = connectivity.activeNetwork
+        // Immediately evaluate the initial state instead of waiting for a
+        // network callback that may never arrive when startup is offline.
+        handler.post {
+            if (!hasValidatedInternet()) {
+                evaluateAutomaticRecovery("Protection started while internet was unavailable.")
+            }
+        }
         handler.post(probeRunnable)
-        publish("Foreground connectivity monitoring started.")
+        publish(if (hasValidatedInternet()) "Foreground connectivity monitoring started; internet is available."
+            else "Foreground connectivity monitoring started; internet is currently unavailable.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -121,7 +129,12 @@ class ConnectivityGuardianService : Service() {
         // Do not leave the guardian permanently locked after one unsuccessful
         // attempt. Suppress duplicate triggers during the cooldown, then allow
         // another recovery attempt if internet is still unavailable.
-        if (now - lastRecoveryQueuedAt < RECOVERY_COOLDOWN_MS) return
+        // A zero timestamp means no recovery has been attempted in this
+        // service lifetime. Do not compare it to elapsedRealtime(): right
+        // after boot that value can be below the cooldown and suppress the
+        // very first recovery while the device is offline.
+        if (lastRecoveryQueuedAt > 0L &&
+            now - lastRecoveryQueuedAt < RECOVERY_COOLDOWN_MS) return
         recoveryQueued = false
         recoveryQueued = true
         lastRecoveryQueuedAt = now
@@ -143,8 +156,13 @@ class ConnectivityGuardianService : Service() {
     }
 
     private fun probe() {
-        val network = activeNetwork ?: connectivity.activeNetwork ?: run {
-            publish("No active network available for internet probe.")
+        val network = activeNetwork ?: connectivity.activeNetwork
+        if (network == null) {
+            consecutiveFailures++
+            publish("No active network available; internet unavailable. failures=$consecutiveFailures.", -1L, false)
+            if (consecutiveFailures >= PROBE_FAILURE_THRESHOLD) {
+                handler.post { evaluateAutomaticRecovery("No active network detected at startup or during monitoring.") }
+            }
             return
         }
         if (!probing.compareAndSet(false, true)) return
