@@ -246,7 +246,8 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (this@MainActivity.snapshot != snapshot) {
                         this@MainActivity.snapshot = snapshot
-                        automationState = automation.updateNetwork(snapshot.metered)\n                        if ((!snapshot.connected || !snapshot.validatedInternet) && automationState.autoRestoreConnectivity) attemptOfflineRecovery()
+                        automationState = automation.updateNetwork(snapshot.metered)
+                        if ((!snapshot.connected || !snapshot.validatedInternet) && automationState.autoRestoreConnectivity) attemptOfflineRecovery()
                         store.append("NETWORK", "${snapshot.summary}; ${snapshot.transport}; metered=${snapshot.metered}")
                         store.append("AUTOMATION", automationState.lastDecision)
                         events = store.recent()
@@ -263,7 +264,15 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun attemptOfflineRecovery() {\n        if (!automationState.autoRestoreConnectivity || !shizukuStatus.available || !shizukuStatus.authorized) {\n            store.append("RECOVERY", "Offline recovery unavailable: enable Shizuku and grant AutoMind permission.")\n            events = store.recent()\n            return\n        }\n        if (!userServiceController.isConnected()) {\n            userServiceController.bind()\n            return\n        }\n        userServiceController.executeAction("enable_wifi") { wifi ->\n            runOnUiThread {\n                store.append("RECOVERY", "Wi-Fi enable request: $wifi")\n                events = store.recent()\n            }\n        }\n        userServiceController.executeAction("enable_mobile_data") { mobile ->\n            runOnUiThread {\n                store.append("RECOVERY", "Mobile-data enable request: $mobile")\n                events = store.recent()\n            }\n        }\n    }\n\n    override fun onDestroy() {
+    private fun attemptOfflineRecovery() {
+        if (!automationState.autoRestoreConnectivity || !shizukuStatus.available || !shizukuStatus.authorized) {
+            store.append("RECOVERY", "Offline recovery unavailable: enable Shizuku and grant AutoMind permission.")\n            events = store.recent()\n            return\n        }\n        if (!userServiceController.isConnected()) {\n            userServiceController.bind()\n            return\n        }\n        userServiceController.executeAction("enable_wifi") { wifi ->\n            runOnUiThread {\n                store.append("RECOVERY", "Wi-Fi enable request: $wifi")\n                events = store.recent()\n            }\n        }\n        userServiceController.executeAction("enable_mobile_data") { mobile ->\n            runOnUiThread {\n                store.append("RECOVERY", "Mobile-data enable request: $mobile")
+                events = store.recent()
+            }
+        }
+    }
+
+    override fun onDestroy() {
         userServiceController.close()
         super.onDestroy()
     }
