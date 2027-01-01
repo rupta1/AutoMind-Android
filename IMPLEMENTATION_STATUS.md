@@ -11,7 +11,7 @@
 - Android Internet Connectivity Settings panel launch for system-controlled Wi-Fi/mobile-data changes.
 - Optional AccessibilityService for the visible Android Internet panel, disabled by default.
 - Explicit in-app opt-in switch plus separate Android Accessibility Settings enablement.
-- User-triggered recovery sequence: identify Wi-Fi switch, request enable if off, wait 20 seconds for validated internet, then request Mobile networks enable only if the system panel is still visible and internet remains unvalidated.
+- User-triggered recovery sequence: identify Wi-Fi switch, request enable if off, then reopen the Internet panel if needed and request Mobile networks enable as a second step. This enables both radios; Android selects the default route.
 - Strict package allow-list for Android System UI/Settings, strict switch label matching, ambiguity refusal, and pending-request gate; no interaction with other apps.
 - WorkManager-backed periodic app-private maintenance worker (15-minute minimum interval).
 - Local automation engine with persistent enable/disable policies, battery and metered-network evaluation.
