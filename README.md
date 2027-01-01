@@ -1,40 +1,33 @@
 # AutoMind Android
 
-Local-first Android device monitoring and diagnostics built with Kotlin, Jetpack Compose and Shizuku.
+AutoMind is a standalone Android connectivity-monitoring and device-automation app built with Kotlin, Jetpack Compose, Android connectivity APIs and WorkManager.
 
-## Current implementation
-- Live Android default-network observation and advisory connectivity assessment.
-- Shizuku binder lifecycle and explicit permission request handling.
-- AIDL-based privileged UserService running under the Shizuku shell/root identity.
-- Fixed allow-list of read-only diagnostics plus explicit Wi-Fi/mobile-data recovery actions.
-- App-private event history bounded to 100 entries.
-- Local automation engine with persistent policy toggles, battery/network triggers, and decision auditing.
-- Automatic metered-network transfer gating and low-battery maintenance deferral for AutoMind-owned workloads.
-- WorkManager-backed periodic health-maintenance worker (15-minute minimum interval).
-- Background worker checks automation state, battery threshold, metered-network policy and app-private free storage; it defers when policy conditions require it.
+## Standalone architecture
+- No root requirement.
+- No ADB or Wireless Debugging requirement.
+- No Shizuku dependency or privileged shell service.
+- User-started foreground connectivity guardian with an ongoing notification.
+- Android ConnectivityManager default-network callback for Wi-Fi/mobile/Ethernet/VPN state and validated-internet capability.
+- Periodic low-volume HTTPS reachability probe with latency and consecutive-failure tracking.
+- Android Internet Settings panel integration for radio/network changes that require user approval.
+- Local event history bounded to 100 entries.
+- WorkManager periodic app-private maintenance checks.
+- Battery and metered-network policies for AutoMind-owned work.
+
+## Important Android platform limits
+This is a normal third-party APK, not a system app or device-owner controller. Android 10+ prevents ordinary apps targeting API 29+ from enabling/disabling Wi-Fi with WifiManager.setWifiEnabled(). Ordinary apps also cannot silently toggle the device-wide mobile-data setting. AutoMind therefore cannot promise unattended Wi-Fi activation or mobile-data fallback. It monitors connectivity and quality, then opens Android's system connectivity panel for user-approved changes. It never uses hidden APIs, shell commands, accessibility-based setting manipulation, root, ADB, Wireless Debugging or Shizuku to bypass platform controls.
+
+The foreground guardian is started by the user from the dashboard and continues independently of the Activity while its ongoing notification is present. Android can still stop or restrict services due to user force-stop, battery management, OEM policies or permission changes. The specialUse foreground-service declaration may require Google Play review/declaration if distributed through Play.
+
+## Network quality model
+- Android validated-internet capability is displayed separately from probe reachability.
+- HTTPS probe targets Google's connectivity-check endpoint and expects HTTP 204.
+- A probe runs once per minute while the foreground guardian is active.
+- Three consecutive failed probes or repeated latency above 1.5 seconds are surfaced as quality warnings.
+- Probe success is not a guarantee for every app/server; VPNs, captive portals, DNS filters and endpoint blocking can affect results.
 
 ## Build
-JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26.
-Open in Android Studio and sync Gradle. A Gradle wrapper is not included yet.
-
-## Safety
-The privileged service accepts only fixed diagnostic/action identifiers and never accepts arbitrary shell commands. When the user enables Wi-Fi-first recovery and has authorized Shizuku, AutoMind can request Wi-Fi activation, wait 20 seconds for Android to report validated Wi-Fi internet, and then request mobile-data activation if Wi-Fi is still not validated. It does not change airplane mode or other device settings. Automation currently controls AutoMind-owned workloads only. The scheduled worker performs a safe health check and policy-based deferral; it does not yet execute device-wide optimizations. It does not change Android-wide settings or terminate other apps.
+JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26, target API 35. Open in Android Studio and sync Gradle. A Gradle wrapper is not included yet.
 
 ## Verification
-CI is configured to build a debug APK. A successful CI build and real-device Shizuku testing are still required before distribution.
-
-## CI
-A push to `main` runs `.github/workflows/android.yml`, which builds the debug APK and stores it as the `automind-debug-apk` workflow artifact when successful.
-
-
-## Offline connectivity recovery
-The dashboard provides an opt-in Wi-Fi-first recovery policy. When enabled, AutoMind requests Wi-Fi activation through Shizuku, waits 20 seconds for Android to report validated Wi-Fi internet, and requests mobile-data activation if Wi-Fi is still not validated. Android's connectivity service chooses the active default network; AutoMind does not force a route or turn Wi-Fi off. A 30-second retry throttle limits repeated attempts. Shizuku must be running and AutoMind must have explicit Shizuku authorization. The policy currently runs while AutoMind's app process/activity is alive; it is not yet a boot-persistent or guaranteed background service. Android/OEM policy may reject radio-control commands.
-
-### Radio-state inspection and recovery verification
-The privileged service now exposes a read-only radio-state query using `cmd wifi status` and `settings get global mobile_data`. Auto recovery only sends allow-listed enable requests when the returned text positively identifies a radio as disabled (Wi-Fi matching is currently based on common `cmd wifi status` output; mobile data uses the global `mobile_data` setting). It records pre/post command output and applies a 60-second attempt throttle. This is best-effort: OEM output formats, multi-SIM settings, Android policy and Shizuku shell restrictions can prevent reliable state detection or radio activation. The post-check verifies radio indicators, not actual internet reachability; validated internet is separately observed by Android's connectivity callback. The current trigger remains tied to the app process being alive.
-
-
-## Wi-Fi-first recovery
-The dashboard provides an opt-in Wi-Fi-first recovery policy. When enabled, AutoMind requests Wi-Fi activation through Shizuku, waits 20 seconds for Android to report validated Wi-Fi internet, and requests mobile-data activation if Wi-Fi is still not validated. Android's connectivity service chooses the active default network; AutoMind does not force a route or turn Wi-Fi off. A 30-second retry throttle limits repeated attempts. Shizuku must be running and AutoMind must have explicit Shizuku authorization. The policy currently runs while AutoMind's app process/activity is alive; it is not yet a boot-persistent or guaranteed background service. Android/OEM policy may reject radio-control commands.
-
-The current fallback decision uses Android's `NET_CAPABILITY_VALIDATED` signal and a 20-second Wi-Fi-first wait. This detects loss of Android-validated internet, not every packet-loss or latency problem. Persistent background execution, active end-to-end reachability probes, and device/OEM validation remain outstanding.
+GitHub Actions is configured to build a debug APK. A successful CI build is required before distributing. Foreground-service behavior and connectivity probes must also be tested on physical devices from Android 8 through current Android releases, including OEM battery restrictions.
