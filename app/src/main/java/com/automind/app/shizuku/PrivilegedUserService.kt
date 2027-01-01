@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Runs in Shizuku's shell/root UserService process.
- * Exposes only fixed, read-only diagnostics; no arbitrary command execution.
+ * Exposes fixed diagnostics and two explicit, user-enabled radio recovery actions.
  */
 class PrivilegedUserService : IPrivilegedService.Stub() {
 
@@ -37,7 +37,7 @@ class PrivilegedUserService : IPrivilegedService.Stub() {
         }.getOrElse { "Diagnostic failed: ${it.message ?: it.javaClass.simpleName}" }
     }
 
-    override fun destroy() {
+    override fun executeAction(actionId: String): String {\n        val command = ALLOWED_ACTIONS[actionId]\n            ?: return "Rejected: action is not in the allow-list."\n        return runCatching {\n            val process = Runtime.getRuntime().exec(command)\n            if (!process.waitFor(8, TimeUnit.SECONDS)) {\n                process.destroy()\n                return "Timed out while requesting $actionId."\n            }\n            val output = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText().take(2_000) }\n            val error = BufferedReader(InputStreamReader(process.errorStream)).use { it.readText().take(1_000) }\n            "exit=${process.exitValue()}\\n" + (output.ifBlank { error.ifBlank { "Command completed without output." } })\n        }.getOrElse { "Action failed: ${it.message ?: it.javaClass.simpleName}" }\n    }\n\n    override fun destroy() {
         // Shizuku calls this reserved AIDL method when removing/replacing the service.
         Thread {
             try { Thread.sleep(100) } catch (_: InterruptedException) { }
@@ -46,7 +46,7 @@ class PrivilegedUserService : IPrivilegedService.Stub() {
     }
 
     private companion object {
-        val ALLOWED_DIAGNOSTICS = mapOf(
+        val ALLOWED_ACTIONS = mapOf(\n            "enable_wifi" to arrayOf("svc", "wifi", "enable"),\n            "enable_mobile_data" to arrayOf("svc", "data", "enable")\n        )\n        val ALLOWED_DIAGNOSTICS = mapOf(
             "interfaces" to arrayOf("ip", "-brief", "address"),
             "routes" to arrayOf("ip", "route", "show", "default"),
             "wifi" to arrayOf("dumpsys", "wifi"),
