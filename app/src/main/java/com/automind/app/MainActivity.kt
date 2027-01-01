@@ -1,6 +1,7 @@
 package com.automind.app
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.automind.app.automation.ConnectivityGuardianService
+import com.automind.app.automation.ConnectivityPanelAssistantService
 import com.automind.app.engine.AutomationEngine
 import com.automind.app.engine.PolicyEngine
 import com.automind.app.monitoring.MonitoringStore
@@ -35,10 +37,16 @@ class MainActivity : ComponentActivity() {
     private var guardianStatus by mutableStateOf("Monitoring is stopped.")
     private var latency by mutableStateOf(-1L)
     private var failures by mutableIntStateOf(0)
+    private var panelAssistantEnabled by mutableStateOf(false)
+    private var panelAccessibilityGranted by mutableStateOf(false)
+    private var panelAssistantStatus by mutableStateOf("Not configured.")
     private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals.", false))
 
     private val guardianReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) = refreshGuardianState()
+    }
+    private val panelAssistantReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = refreshPanelAssistantState()
     }
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
