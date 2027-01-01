@@ -18,3 +18,6 @@ The privileged service accepts only diagnostic identifiers from a fixed allow-li
 
 ## Verification
 CI is configured to build a debug APK. A successful CI build and real-device Shizuku testing are still required before distribution.
+
+## CI
+A push to `main` runs `.github/workflows/android.yml`, which builds the debug APK and stores it as the `automind-debug-apk` workflow artifact when successful.
