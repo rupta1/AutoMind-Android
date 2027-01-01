@@ -127,7 +127,7 @@ class ConnectivityGuardianService : Service() {
             Intent(this, RecoveryPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notice = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notice = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("AutoMind detected an internet outage")
             .setContentText("Tap to open the Internet panel and run the opted-in Wi-Fi/mobile recovery.")
@@ -228,8 +228,11 @@ class ConnectivityGuardianService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(CHANNEL_ID, "AutoMind network guardian", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val recoveryChannel = NotificationChannel(RECOVERY_CHANNEL_ID, "AutoMind recovery alerts", NotificationManager.IMPORTANCE_HIGH)
+            manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(recoveryChannel)
         }
     }
 
@@ -255,6 +258,7 @@ class ConnectivityGuardianService : Service() {
         private const val CHANNEL_ID = "automind_guardian"
         private const val NOTIFICATION_ID = 7201
         private const val RECOVERY_NOTIFICATION_ID = 7202
+        private const val RECOVERY_CHANNEL_ID = "automind_recovery_alerts"
         private const val LOSS_DEBOUNCE_MS = 8_000L
         private const val RECOVERY_COOLDOWN_MS = 5 * 60_000L
         private const val PROBE_FAILURE_THRESHOLD = 2
