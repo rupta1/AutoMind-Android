@@ -25,3 +25,7 @@ CI is configured to build a debug APK. A successful CI build and real-device Shi
 
 ## CI
 A push to `main` runs `.github/workflows/android.yml`, which builds the debug APK and stores it as the `automind-debug-apk` workflow artifact when successful.
+
+
+## Offline connectivity recovery
+The automation dashboard includes an opt-in offline recovery policy. When Android reports no validated default network, AutoMind can request Wi-Fi and mobile-data enablement through two fixed Shizuku UserService actions (`svc wifi enable` and `svc data enable`). Shizuku must be running and AutoMind must have explicit Shizuku authorization. This request is not a guarantee that Android/OEM policy will permit the radio change. The current trigger is the in-process network callback while AutoMind is running; persistent recovery while the app process is stopped and verified radio-state detection are follow-up work. The feature does not select a preferred network or disable either radio.
