@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Automatic background recovery")
-                                        Text("Keep checking internet while the screen is off or locked. Recovery-panel automation may be restricted by Android lock-screen and background-launch rules.", style = MaterialTheme.typography.bodySmall)
+                                        Text("Automatically checks internet in the background and requests recovery when a sustained outage is detected. No recovery button or notification tap is required. Android may still block system-panel automation while the device is locked.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = autoBackgroundRecovery, onCheckedChange = {
                                         autoBackgroundRecovery = it
@@ -165,25 +165,8 @@ class MainActivity : ComponentActivity() {
                                 }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Allow background operation")
                                 }
-                                Button(
-                                    onClick = {
-                                        if (!panelAssistantEnabled) {
-                                            panelAssistantStatus = "Enable the opt-in switch first."
-                                        } else if (!panelAccessibilityGranted) {
-                                            panelAssistantStatus = "Enable AutoMind Connectivity Panel Assistant in Accessibility settings first."
-                                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                        } else {
-                                            ConnectivityPanelAssistantService.requestRecovery(this@MainActivity)
-                                            panelAssistantStatus = "Recovery requested. Waiting for the Android Internet panel."
-                                            store.append("PANEL ASSISTANT", panelAssistantStatus)
-                                            events = store.recent()
-                                        }
-                                    },
-                                    enabled = panelAssistantEnabled,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Run panel recovery") }
                                 Text(
-                                    "The guardian can monitor connectivity while the screen is off or locked. Android may block opening or controlling the Internet panel over the lock screen; AutoMind does not bypass your device security. Only Wi-Fi and Mobile networks controls in Android System UI/Settings are considered, and uncertain controls are left untouched.",
+                                    "Recovery is triggered automatically by the running guardian; no manual recovery action is required. The foreground-service notification is required by Android for continuous monitoring and is not a recovery prompt. Android may block opening or controlling the Internet panel over the lock screen; AutoMind does not bypass device security. Only Wi-Fi and Mobile networks controls in Android System UI/Settings are considered, and uncertain controls are left untouched.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
