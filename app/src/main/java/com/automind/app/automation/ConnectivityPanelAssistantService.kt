@@ -1,6 +1,8 @@
 package com.automind.app.automation
 
 import android.accessibilityservice.AccessibilityService
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -8,6 +10,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.NotificationCompat
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -21,6 +24,24 @@ import android.view.accessibility.AccessibilityNodeInfo
 class ConnectivityPanelAssistantService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var fallbackScheduled = false
+    private var recoveryReceiver: android.content.BroadcastReceiver? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != ACTION_AUTO_RECOVERY) return
+                val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (!prefs.getBoolean(KEY_ENABLED, false) || !prefs.getBoolean(KEY_AUTO_BACKGROUND, false)) return
+                prefs.edit().putBoolean(KEY_PENDING, true).putString(KEY_STAGE, STAGE_WIFI).apply()
+                openInternetPanel()
+            }
+        }
+        recoveryReceiver = receiver
+        val filter = android.content.IntentFilter(ACTION_AUTO_RECOVERY)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(receiver, filter)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -178,14 +199,28 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_STAGE, STAGE_WIFI).apply()
         setStatus(message)
+        postResultNotification("AutoMind recovery finished", message)
     }
 
     override fun onInterrupt() {
         setStatus("Accessibility interaction interrupted.")
     }
 
+    private fun postResultNotification(title: String, message: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(RESULT_CHANNEL, "Recovery results", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        manager.notify(RESULT_ID, NotificationCompat.Builder(this, RESULT_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title).setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setAutoCancel(true).build())
+    }
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        recoveryReceiver?.let { runCatching { unregisterReceiver(it) } }
         super.onDestroy()
     }
 
@@ -194,6 +229,9 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
     companion object {
         const val PREFS = "automind_panel_assistant"
         const val ACTION_STATUS = "com.automind.app.action.PANEL_ASSISTANT_STATUS"
+        const val ACTION_AUTO_RECOVERY = "com.automind.app.action.AUTO_PANEL_RECOVERY"
+        private const val RESULT_CHANNEL = "automind_recovery_results"
+        private const val RESULT_ID = 7203
         const val KEY_ENABLED = "enabled"
         const val KEY_AUTO_BACKGROUND = "auto_background"
         const val KEY_PENDING = "pending"
