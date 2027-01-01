@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,6 +43,9 @@ class MainActivity : ComponentActivity() {
     private var userServiceIdentity by mutableStateOf("Not connected")
     private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
     private var recoveryStatus by mutableStateOf("Recovery is idle.")
+    private val recoveryHandler = Handler(Looper.getMainLooper())
+    private var recoveryInProgress = false
+    private var lastRecoveryAttemptAt = 0L
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals.", false))
 
@@ -103,7 +108,7 @@ class MainActivity : ComponentActivity() {
                                 Text(advice.level)
                                 Text(advice.headline)
                                 Text(advice.detail)
-                                Text("Advisory only · no settings changed", style = MaterialTheme.typography.bodySmall)
+                                Text("Automatic recovery uses Wi-Fi first, then mobile data if Wi-Fi has no validated internet.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
 
@@ -140,8 +145,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Switch(checked = automationState.autoRestoreConnectivity, onCheckedChange = {
                                         automationState = automation.setAutoRestoreConnectivity(it)
+                                        recoveryStatus = if (it) "Starting Wi-Fi-first automatic recovery…" else "Automatic connectivity recovery paused."
                                         store.append("AUTOMATION", automationState.lastDecision)
                                         events = store.recent()
+                                        if (it) {
+                                            if (shizukuStatus.available && shizukuStatus.authorized) userServiceController.bind()
+                                            else recoveryStatus = "Enable Shizuku and authorize AutoMind once to allow automatic radio control."
+                                        } else {
+                                            recoveryInProgress = false
+                                            recoveryHandler.removeCallbacksAndMessages(null)
+                                        }
                                     })
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -246,13 +259,16 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shizukuController.start()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (automationState.autoRestoreConnectivity && shizukuStatus.available && shizukuStatus.authorized) {
+            userServiceController.bind()
+        }
         monitor.start(object : NetworkMonitor.Listener {
             override fun onNetworkChanged(snapshot: NetworkMonitor.Snapshot) {
                 runOnUiThread {
                     if (this@MainActivity.snapshot != snapshot) {
                         this@MainActivity.snapshot = snapshot
                         automationState = automation.updateNetwork(snapshot.metered)
-                        if ((!snapshot.connected || !snapshot.validatedInternet) && automationState.autoRestoreConnectivity) attemptOfflineRecovery()
+                        if (automationState.autoRestoreConnectivity) evaluateConnectivityRecovery()
                         store.append("NETWORK", "${snapshot.summary}; ${snapshot.transport}; metered=${snapshot.metered}")
                         store.append("AUTOMATION", automationState.lastDecision)
                         events = store.recent()
@@ -269,59 +285,76 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private var lastRecoveryAttemptAt = 0L
-
-    private fun attemptOfflineRecovery() {
-        if (!automationState.autoRestoreConnectivity || !automationState.enabled) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastRecoveryAttemptAt < 60_000L) return
-        lastRecoveryAttemptAt = now
+    private fun evaluateConnectivityRecovery() {
+        if (!automationState.enabled || !automationState.autoRestoreConnectivity) return
+        if (snapshot.validatedInternet && snapshot.transport == "Wi-Fi") {
+            recoveryInProgress = false
+            recoveryHandler.removeCallbacksAndMessages(null)
+            recoveryStatus = "Wi-Fi has validated internet. Wi-Fi-first mode active."
+            return
+        }
+        if (recoveryInProgress) return
         if (!shizukuStatus.available || !shizukuStatus.authorized) {
-            recoveryStatus = "Blocked: Shizuku unavailable or permission missing."
-            store.append("RECOVERY", recoveryStatus)
-            events = store.recent()
+            recoveryStatus = "Waiting for Shizuku authorization; automatic radio control is unavailable."
             return
         }
         if (!userServiceController.isConnected()) {
+            recoveryStatus = "Connecting to the privileged recovery service…"
             userServiceController.bind()
             return
         }
-        userServiceController.inspectRadioState { radio ->
+        startWifiFirstRecovery()
+    }
+
+    private fun startWifiFirstRecovery() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRecoveryAttemptAt < 30_000L || recoveryInProgress) return
+        lastRecoveryAttemptAt = now
+        recoveryInProgress = true
+        recoveryStatus = "Step 1/2: enabling Wi-Fi and checking for validated internet…"
+        store.append("RECOVERY", "Wi-Fi-first recovery started.")
+        events = store.recent()
+        userServiceController.executeAction("enable_wifi") { result ->
             runOnUiThread {
-                val wifiDisabled = radio.contains("WIFI_STATE_BEGIN") &&
-                    (radio.contains("Wi-Fi is disabled", true) || radio.contains("Wi-Fi disabled", true) ||
-                     radio.contains("Wi-Fi is not enabled", true))
-                val mobileDisabled = radio.contains("MOBILE_DATA_STATE_BEGIN") &&
-                    radio.substringAfter("MOBILE_DATA_STATE_BEGIN").substringBefore("MOBILE_DATA_STATE_END").trim() == "0"
-                recoveryStatus = "Radio states inspected; applying only confirmed disabled-radio actions."
-                store.append("RECOVERY", "Radio state before recovery: ${radio.take(900)}")
-                if (wifiDisabled) userServiceController.executeAction("enable_wifi") { result ->
-                    runOnUiThread { recoveryStatus = "Wi-Fi request returned; awaiting state verification."; store.append("RECOVERY", "Wi-Fi enable result: $result"); events = store.recent() }
-                }
-                if (mobileDisabled) userServiceController.executeAction("enable_mobile_data") { result ->
-                    runOnUiThread { recoveryStatus = "Mobile-data request returned; awaiting state verification."; store.append("RECOVERY", "Mobile-data enable result: $result"); events = store.recent() }
-                }
-                if (!wifiDisabled && !mobileDisabled) {
-                    recoveryStatus = "No confirmed disabled radio; no action sent."
-                    store.append("RECOVERY", recoveryStatus)
-                    events = store.recent()
-                }
-                window.decorView.postDelayed({
-                    userServiceController.inspectRadioState { after ->
-                        runOnUiThread {
-                            val wifiEnabled = after.contains("Wi-Fi is enabled", true) || after.contains("Wi-Fi enabled", true)
-                            val mobileEnabled = after.substringAfter("MOBILE_DATA_STATE_BEGIN").substringBefore("MOBILE_DATA_STATE_END").trim() == "1"
-                            recoveryStatus = "Radio check: Wi-Fi ${if (wifiEnabled) "enabled" else "unknown/off"}; mobile data ${if (mobileEnabled) "enabled" else "unknown/off"}. Internet: ${if (snapshot.validatedInternet) "verified" else "not yet validated"}."
-                            store.append("RECOVERY", "Radio state after recovery request: ${after.take(900)}")
-                            events = store.recent()
+                store.append("RECOVERY", "Wi-Fi enable request: $result")
+                events = store.recent()
+                recoveryHandler.postDelayed({
+                    if (!automationState.autoRestoreConnectivity || !automationState.enabled) {
+                        recoveryInProgress = false
+                        return@postDelayed
+                    }
+                    if (snapshot.validatedInternet && snapshot.transport == "Wi-Fi") {
+                        recoveryStatus = "Wi-Fi recovered. Mobile-data fallback was not requested."
+                        recoveryInProgress = false
+                        store.append("RECOVERY", recoveryStatus)
+                        events = store.recent()
+                    } else {
+                        recoveryStatus = "Step 2/2: Wi-Fi did not obtain validated internet; enabling mobile data…"
+                        userServiceController.executeAction("enable_mobile_data") { mobileResult ->
+                            runOnUiThread {
+                                recoveryStatus = "Mobile-data fallback requested. Waiting for Android to select a validated network…"
+                                store.append("RECOVERY", "Mobile-data enable request: $mobileResult")
+                                events = store.recent()
+                                recoveryHandler.postDelayed({
+                                    recoveryInProgress = false
+                                    recoveryStatus = if (snapshot.validatedInternet) {
+                                        "Internet available through ${snapshot.transport}. Android selected the active network."
+                                    } else {
+                                        "Wi-Fi and mobile data were requested, but Android still reports no validated internet."
+                                    }
+                                    store.append("RECOVERY", recoveryStatus)
+                                    events = store.recent()
+                                }, 10_000L)
+                            }
                         }
                     }
-                }, 8_000L)
+                }, 20_000L)
             }
         }
     }
 
     override fun onDestroy() {
+        recoveryHandler.removeCallbacksAndMessages(null)
         userServiceController.close()
         super.onDestroy()
     }
