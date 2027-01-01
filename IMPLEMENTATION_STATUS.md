@@ -1,20 +1,22 @@
 # AutoMind implementation status
 
-## Source committed
+## Implemented in source
 - Kotlin + Jetpack Compose monitoring dashboard.
-- Live default-network observation.
-- Advisory network policy engine.
-- Shizuku availability, authorization and privilege detection.
-- Fixed allow-list of read-only Shizuku network diagnostics.
-- Bounded local event history with clear-history control.
-- GitHub Actions workflow configured for a debug APK build artifact.
+- Live Android default-network observation and advisory network policy assessment.
+- Shizuku binder received/dead lifecycle listeners.
+- Explicit Shizuku permission request and result handling.
+- AIDL contract for a separate privileged UserService process.
+- UserService binding, connection state, identity inspection and clean unbind.
+- Fixed allow-list of read-only diagnostics executed inside the UserService: interfaces, default routes, Wi-Fi and connectivity.
+- Bounded app-private event history.
+- GitHub Actions workflow configured to build and upload a debug APK.
 
 ## Remaining
-- Shizuku UserService lifecycle and binder interface.
-- Runtime authorization request and binder-death handling.
-- Automated tests and physical-device build verification.
-- User-approved recovery actions with preconditions, audit, rate limits and rollback.
-- Release signing and OEM compatibility validation.
+- Build and fix any compilation or dependency issues revealed by CI.
+- Add binder-death reconnection/rebind policy and stronger service-call timeout handling.
+- Add automated tests and physical-device compatibility validation.
+- Design user-approved recovery actions with capability checks, confirmation, audit log, rate limits and rollback.
+- Release signing and distribution hardening.
 
 ## Verification
-This commit has not been compiled or tested on a physical device. The GitHub Actions run must pass before the APK can be considered build-verified.
+Source has been pushed to GitHub. CI is configured, but a successful build and APK artifact must be confirmed before calling the APK ready. UserService behavior also requires testing with Shizuku running on a physical Android device.
