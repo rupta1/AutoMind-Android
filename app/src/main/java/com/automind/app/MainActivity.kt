@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Automatic background recovery")
-                                        Text("Detect outages while the guardian is running and notify you to open the recovery panel.", style = MaterialTheme.typography.bodySmall)
+                                        Text("Keep checking internet while the screen is off or locked. Recovery-panel automation may be restricted by Android lock-screen and background-launch rules.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = autoBackgroundRecovery, onCheckedChange = {
                                         autoBackgroundRecovery = it
@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Run panel recovery") }
                                 Text(
-                                    "Scope: only the Wi-Fi and Mobile networks switches in Android System UI/Settings, only after you press Run panel recovery. AutoMind does not read or interact with other apps. Android/OEM panel layouts may prevent a switch from being identified; uncertain controls are left untouched.",
+                                    "The guardian can monitor connectivity while the screen is off or locked. Android may block opening or controlling the Internet panel over the lock screen; AutoMind does not bypass your device security. Only Wi-Fi and Mobile networks controls in Android System UI/Settings are considered, and uncertain controls are left untouched.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
