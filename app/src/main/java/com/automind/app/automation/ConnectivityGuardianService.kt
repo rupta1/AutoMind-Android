@@ -122,22 +122,8 @@ class ConnectivityGuardianService : Service() {
             .putString(ConnectivityPanelAssistantService.KEY_STATUS, "Internet loss detected in background. Tap the recovery notification to open the Android Internet panel.")
             .apply()
         store.append("AUTO RECOVERY", reason)
-        val openPanel = PendingIntent.getActivity(
-            this, 7202,
-            Intent(this, RecoveryPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notice = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("AutoMind detected an internet outage")
-            .setContentText("Tap to open the Internet panel and run the opted-in Wi-Fi/mobile recovery.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(reason + " Tap Open recovery to display Android's Internet panel."))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .addAction(android.R.drawable.ic_menu_manage, "Open recovery", openPanel)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(RECOVERY_NOTIFICATION_ID, notice)
-        publish("Internet loss detected. Background recovery is queued; waiting for notification action to open the system panel.")
+        sendBroadcast(Intent(ConnectivityPanelAssistantService.ACTION_AUTO_RECOVERY).setPackage(packageName))
+        publish("Internet loss detected. Automatically triggering the opted-in connectivity panel recovery.")
     }
 
     private fun hasValidatedInternet(): Boolean {
