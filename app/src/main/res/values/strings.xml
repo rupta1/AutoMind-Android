@@ -1,3 +1,5 @@
 <resources>\n    <string name="app_name">ThiefTether</string>\n    <string name="accessibility_service_name">ThiefTether Connectivity Protection</string>
     <string name="accessibility_panel_assistant_description">ThiefTether can operate only supported controls in the visible Android Internet panel after the user enables this service. It does not inspect other applications.</string>
+    <string name="boot_restore_title">ThiefTether protection restored</string>
+    <string name="boot_restore_message">Background protection is starting after device startup.</string>
 </resources>
