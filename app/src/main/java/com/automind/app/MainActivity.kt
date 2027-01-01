@@ -20,6 +20,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.SimCard
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,9 +128,9 @@ class MainActivity : ComponentActivity() {
             containerColor = Night,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Accent) {
-                    NavigationBarItem(selected = true, onClick = {}, icon = { Text("⌂") }, label = { Text("Home") })
-                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Protection settings are shown on Home."); events = store.recent() }, icon = { Text("◈") }, label = { Text("Protection") })
-                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Event history is available below on Home."); events = store.recent() }, icon = { Text("◷") }, label = { Text("Activity") })
+                    NavigationBarItem(selected = true, onClick = {}, icon = { Icon(Icons.Outlined.Home, contentDescription = "Home") }, label = { Text("Home") })
+                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Protection settings are shown on Home."); events = store.recent() }, icon = { Icon(Icons.Outlined.Security, contentDescription = "Protection") }, label = { Text("Protection") })
+                    NavigationBarItem(selected = false, onClick = { store.append("NAVIGATION", "Event history is available below on Home."); events = store.recent() }, icon = { Icon(Icons.Outlined.History, contentDescription = "Activity") }, label = { Text("Activity") })
                 }
             }
         ) { padding ->
@@ -130,7 +145,7 @@ class MainActivity : ComponentActivity() {
                         Text("Device protection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     }
                     Surface(shape = CircleShape, color = PanelRaised) {
-                        Text("🛡", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
+                        Icon(Icons.Outlined.Shield, contentDescription = "ThiefTether shield", modifier = Modifier.padding(12.dp).size(30.dp), tint = Accent)
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(26.dp)) {
@@ -168,7 +183,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(color = Accent.copy(alpha = .13f), shape = RoundedCornerShape(13.dp)) {
-                                Text("⌁", modifier = Modifier.padding(12.dp), color = Accent, style = MaterialTheme.typography.headlineSmall)
+                                Icon(Icons.Outlined.WifiOff, contentDescription = "Internet-Off Protection", modifier = Modifier.padding(12.dp).size(28.dp), tint = Accent)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -218,12 +233,12 @@ class MainActivity : ComponentActivity() {
                 }
                 SectionHeading("SECURITY MODULES", "Planned protection layers")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureCard("⌖", "Find device", "Location & last seen", Modifier.weight(1f))
-                    FeatureCard("↯", "Theft alarm", "Motion & unplug alerts", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.LocationOn, "Find device", "Location & last seen", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.NotificationsActive, "Theft alarm", "Motion & unplug alerts", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureCard("▣", "SIM security", "SIM change alerts", Modifier.weight(1f))
-                    FeatureCard("⌑", "Remote actions", "Lock & lost mode", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.SimCard, "SIM security", "SIM change alerts", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.Lock, "Remote actions", "Lock & lost mode", Modifier.weight(1f))
                 }
                 SectionHeading("DEVICE HEALTH", "Background readiness")
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
@@ -370,10 +385,10 @@ private fun SettingSwitch(title: String, description: String, checked: Boolean, 
 }
 
 @Composable
-private fun FeatureCard(symbol: String, title: String, description: String, modifier: Modifier = Modifier) {
+private fun FeatureCard(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) {
     Card(modifier = modifier.height(112.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(symbol, color = Accent, style = MaterialTheme.typography.titleLarge)
+            Icon(icon, contentDescription = title, tint = Accent, modifier = Modifier.size(26.dp))
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(description, color = Muted, style = MaterialTheme.typography.labelSmall)
         }
