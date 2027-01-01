@@ -22,24 +22,24 @@ class ProtectionBootReceiver : BroadcastReceiver() {
         )
         val enabled = prefs.getBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, false)
         val automatic = prefs.getBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, false)
-        if (!enabled || !automatic) return
-
-        MonitoringStore(context).append(
-            "BOOT",
-            "Device startup detected. Restoring previously enabled ThiefTether protection."
-        )
-        val service = Intent(context, ConnectivityGuardianService::class.java)
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(service)
-            } else {
-                context.startService(service)
-            }
-        }.onFailure {
+        if (enabled && automatic) {
             MonitoringStore(context).append(
                 "BOOT",
-                "Automatic protection restore was blocked by Android: ${it.javaClass.simpleName}. Open ThiefTether to resume protection."
+                "Device startup detected. Restoring previously enabled ThiefTether protection."
             )
+            val service = Intent(context, ConnectivityGuardianService::class.java)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(service)
+                } else {
+                    context.startService(service)
+                }
+            }.onFailure {
+                MonitoringStore(context).append(
+                    "BOOT",
+                    "Automatic protection restore was blocked by Android: ${it.javaClass.simpleName}. Open ThiefTether to resume protection."
+                )
+            }
         }
 
         val theftPrefs = context.getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE)
