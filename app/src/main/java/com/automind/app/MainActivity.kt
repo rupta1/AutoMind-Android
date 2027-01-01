@@ -10,6 +10,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -298,6 +300,29 @@ class MainActivity : ComponentActivity() {
         guardianStatus = prefs.getString("status", "Monitoring is stopped.") ?: "Monitoring is stopped."
         latency = prefs.getLong("latency_ms", -1L)
         failures = prefs.getInt("consecutive_failures", 0)
+
+        // Refresh from Android's live ConnectivityManager state whenever the
+        // foreground service broadcasts an update. This avoids showing a
+        // stale dashboard snapshot after an outage or recovery.
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities)
+            val transport = when {
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Mobile"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "Ethernet"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "VPN"
+                caps != null -> "Other"
+                else -> "None"
+            }
+            snapshot = NetworkMonitor.Snapshot(
+                connected = caps != null,
+                validatedInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
+                transport = transport,
+                metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
+            )
+        }
+        events = store.recent()
     }
 
     override fun onStart() {
