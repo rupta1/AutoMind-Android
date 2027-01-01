@@ -27,51 +27,73 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         if (!prefs.getBoolean(KEY_ENABLED, false) || !prefs.getBoolean(KEY_PENDING, false)) return
         val packageName = event?.packageName?.toString().orEmpty()
         if (!isSystemConnectivityUi(packageName)) return
-        if (prefs.getString(KEY_STAGE, STAGE_WIFI) == STAGE_WIFI) {
-            val outcome = toggleIfOff(rootInActiveWindow, WIFI_LABELS)
-            when (outcome) {
-                ToggleResult.TURNED_ON -> {
-                    setStatus("Wi-Fi activation requested. Waiting up to 20 seconds for validated internet.")
-                    prefs.edit().putString(KEY_STAGE, STAGE_WAIT_WIFI).apply()
-                    scheduleMobileFallback()
+
+        when (prefs.getString(KEY_STAGE, STAGE_WIFI)) {
+            STAGE_WIFI -> {
+                when (toggleIfOff(rootInActiveWindow, WIFI_LABELS)) {
+                    ToggleResult.TURNED_ON -> {
+                        prefs.edit().putString(KEY_STAGE, STAGE_MOBILE).apply()
+                        setStatus("Wi-Fi activation requested. Preparing to enable mobile networks too.")
+                        scheduleMobileStep()
+                    }
+                    ToggleResult.ALREADY_ON -> {
+                        prefs.edit().putString(KEY_STAGE, STAGE_MOBILE).apply()
+                        setStatus("Wi-Fi is already on. Preparing to enable mobile networks too.")
+                        scheduleMobileStep()
+                    }
+                    ToggleResult.NOT_FOUND -> setStatus("Wi-Fi switch not identified. No control was changed.")
+                    ToggleResult.AMBIGUOUS -> setStatus("Wi-Fi control was ambiguous. No control was changed.")
                 }
-                ToggleResult.ALREADY_ON -> {
-                    setStatus("Wi-Fi is already on. Waiting for validated internet before considering mobile fallback.")
-                    prefs.edit().putString(KEY_STAGE, STAGE_WAIT_WIFI).apply()
-                    scheduleMobileFallback()
-                }
-                ToggleResult.NOT_FOUND -> setStatus("Wi-Fi switch not identified. No control was changed.")
-                ToggleResult.AMBIGUOUS -> setStatus("Wi-Fi control was ambiguous. No control was changed.")
             }
+            STAGE_MOBILE -> attemptMobileToggle(rootInActiveWindow)
         }
     }
 
-    private fun scheduleMobileFallback() {
+    /**
+     * The Internet panel may dismiss itself after the Wi-Fi switch is touched.
+     * Reopen it only if it is no longer the active System UI/Settings window,
+     * then wait for the next accessibility event to locate the mobile switch.
+     */
+    private fun scheduleMobileStep() {
         if (fallbackScheduled) return
         fallbackScheduled = true
         handler.postDelayed({
             fallbackScheduled = false
             val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_ENABLED, false) || !prefs.getBoolean(KEY_PENDING, false)) return@postDelayed
-            if (hasValidatedInternet()) {
-                finish("Internet recovered after Wi-Fi activation. Mobile fallback was not needed.")
-                return@postDelayed
+            val currentPackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (isSystemConnectivityUi(currentPackage)) {
+                attemptMobileToggle(rootInActiveWindow)
+            } else {
+                setStatus("Opening the Internet panel again to enable mobile networks.")
+                openInternetPanel()
             }
-            val packageName = rootInActiveWindow?.let { root ->
-                root.packageName?.toString()
-            }.orEmpty()
-            if (!isSystemConnectivityUi(packageName)) {
-                setStatus("Wi-Fi did not recover internet. Reopen the Internet panel and press Run recovery again to allow mobile fallback.")
-                prefs.edit().putBoolean(KEY_PENDING, false).apply()
-                return@postDelayed
+        }, MOBILE_STEP_DELAY_MS)
+    }
+
+    private fun attemptMobileToggle(root: AccessibilityNodeInfo?) {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ENABLED, false) || !prefs.getBoolean(KEY_PENDING, false)) return
+        when (toggleIfOff(root, MOBILE_LABELS)) {
+            ToggleResult.TURNED_ON -> finish("Wi-Fi and mobile networks activation requested.")
+            ToggleResult.ALREADY_ON -> finish("Wi-Fi and mobile networks are already enabled.")
+            ToggleResult.NOT_FOUND -> setStatus("Mobile networks switch not identified yet. Waiting for the panel controls.")
+            ToggleResult.AMBIGUOUS -> finish("Mobile networks control was ambiguous. No mobile control was changed.")
+        }
+    }
+
+    private fun openInternetPanel() {
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+        runCatching {
+            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                finish("Could not reopen Android Internet settings. Mobile networks were not changed.")
             }
-            when (toggleIfOff(rootInActiveWindow, MOBILE_LABELS)) {
-                ToggleResult.TURNED_ON -> finish("Mobile-network activation requested after Wi-Fi failed to obtain validated internet.")
-                ToggleResult.ALREADY_ON -> finish("Mobile networks were already on; Android will choose the available default network.")
-                ToggleResult.NOT_FOUND -> finish("Mobile-network switch not identified. No control was changed.")
-                ToggleResult.AMBIGUOUS -> finish("Mobile-network control was ambiguous. No control was changed.")
-            }
-        }, WIFI_WAIT_MS)
+        }
     }
 
     private fun toggleIfOff(root: AccessibilityNodeInfo?, labels: Set<String>): ToggleResult {
@@ -157,8 +179,8 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         const val KEY_STAGE = "stage"
         const val KEY_STATUS = "status"
         const val STAGE_WIFI = "wifi"
-        const val STAGE_WAIT_WIFI = "wait_wifi"
-        private const val WIFI_WAIT_MS = 20_000L
+        const val STAGE_MOBILE = "mobile"
+        private const val MOBILE_STEP_DELAY_MS = 900L
         private val WIFI_LABELS = setOf("wi-fi", "wifi")
         private val MOBILE_LABELS = setOf("mobile networks", "mobile network", "mobile data")
 
@@ -172,7 +194,11 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
             val panelIntent = Intent(panelAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(panelIntent) }
                 .onFailure {
-                    context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure {
+                        prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_STATUS, "Could not open Android Internet settings.").apply()
+                    }
                 }
         }
     }
