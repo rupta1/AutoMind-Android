@@ -308,7 +308,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startWifiFirstRecovery() {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastRecoveryAttemptAt < 30_000L || recoveryInProgress) return
+        if (now - lastRecoveryAttemptAt < 5 * 60_000L || recoveryInProgress) return
         lastRecoveryAttemptAt = now
         recoveryInProgress = true
         recoveryStatus = "Step 1/2: enabling Wi-Fi and checking for validated internet…"
