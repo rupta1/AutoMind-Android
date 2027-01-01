@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         userServiceController = ShizukuUserServiceController(packageName) { message ->
             runOnUiThread {
                 userServiceMessage = message
-                if (message == "Privileged service connected." && automationState.autoRestoreConnectivity) attemptOfflineRecovery()
+                if (message == "Privileged service connected." && automationState.autoRestoreConnectivity) evaluateConnectivityRecovery()
             }
         }
 
@@ -140,8 +140,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("Offline connectivity recovery")
-                                        Text("When offline, request Wi-Fi and mobile data activation through Shizuku", style = MaterialTheme.typography.bodySmall)
+                                        Text("Wi-Fi-first automatic connectivity")
+                                        Text("Enable Wi-Fi first; enable mobile data if Wi-Fi has no validated internet after 20 seconds.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = automationState.autoRestoreConnectivity, onCheckedChange = {
                                         automationState = automation.setAutoRestoreConnectivity(it)
@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
                                 Text(userServiceDiagnostics, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                                 Text("Recovery: $recoveryStatus", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    "The service runs with Shizuku's granted shell/root identity. It exposes only fixed read-only diagnostics.",
+                                    "Requires Shizuku authorization. AutoMind uses fixed allow-listed actions to enable Wi-Fi and mobile data; it does not run arbitrary shell commands.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
