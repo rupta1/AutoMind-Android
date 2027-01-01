@@ -7,6 +7,9 @@ AutoMind is a standalone Android connectivity-monitoring and device-automation a
 - No ADB or Wireless Debugging requirement.
 - No Shizuku dependency or privileged shell service.
 - User-started foreground connectivity guardian with an ongoing notification.
+- Opt-in background outage detection while the guardian is running, with an 8-second loss debounce, two failed-probe threshold, and five-minute recovery cooldown.
+- High-importance recovery notification with a user-tap action that opens the Android Internet panel and starts the already opted-in Accessibility recovery sequence.
+- Optional user-approved battery-optimization exemption flow.
 - Android ConnectivityManager default-network callback for Wi-Fi/mobile/Ethernet/VPN state and validated-internet capability.
 - Periodic low-volume HTTPS reachability probe with latency and consecutive-failure tracking.
 - Android Internet Settings panel integration for radio/network changes that require user approval.
@@ -17,7 +20,7 @@ AutoMind is a standalone Android connectivity-monitoring and device-automation a
 ## Important Android platform limits
 This is a normal third-party APK, not a system app or device-owner controller. Android 10+ prevents ordinary apps targeting API 29+ from enabling/disabling Wi-Fi with WifiManager.setWifiEnabled(). Ordinary apps also cannot silently toggle the device-wide mobile-data setting. AutoMind therefore cannot promise unattended Wi-Fi activation or mobile-data fallback. It monitors connectivity and quality, then opens Android's system connectivity panel for user-approved changes. It never uses hidden APIs, shell commands, root, ADB, Wireless Debugging or Shizuku to bypass platform controls. An optional, explicitly user-enabled Accessibility Service can assist with the visible Android Internet panel only after the user presses Run panel recovery. It is limited to identifying the Wi-Fi and Mobile networks switches in Android System UI/Settings; it does not inspect or interact with other apps. The user must separately enable the service in Android Accessibility settings. This is UI automation of the visible system panel, not a privileged radio API, and OEM layouts or Android policy may prevent it from working.
 
-The foreground guardian is started by the user from the dashboard and continues independently of the Activity while its ongoing notification is present. Android can still stop or restrict services due to user force-stop, battery management, OEM policies or permission changes. The specialUse foreground-service declaration may require Google Play review/declaration if distributed through Play.
+The foreground guardian is started by the user from the dashboard and continues independently of the Activity while its ongoing notification is present. If background recovery is enabled, it detects a sustained outage and posts a recovery notification. Android's background-activity-launch rules mean AutoMind cannot silently force the Internet panel over another app; the user must tap Open recovery in the notification. After that tap, the opted-in Accessibility Service can operate the visible panel. The user may grant the optional ignore-battery-optimizations special access, but this does not guarantee survival against force-stop, OEM task killers or restricted-app modes. Android can still stop or restrict services due to user force-stop, battery management, OEM policies or permission changes. The specialUse foreground-service declaration may require Google Play review/declaration if distributed through Play.
 
 ## Connectivity Panel Assistant
 - Disabled by default; user must opt in inside AutoMind and separately enable the Accessibility Service in Android Settings.
