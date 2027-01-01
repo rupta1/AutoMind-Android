@@ -196,12 +196,16 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
     }
 
     private fun finish(message: String) {
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_STAGE, STAGE_WIFI).apply()
-        setStatus(message)
-        postResultNotification("AutoMind recovery finished", message)
+        handler.postDelayed({
+            val online = hasValidatedInternet()
+            val result = if (online) "Recovery completed. Android reports validated internet. $message"
+                else "Recovery attempt finished, but Android still reports no validated internet. $message"
+            val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_PENDING, false).putString(KEY_STAGE, STAGE_WIFI).apply()
+            setStatus(result)
+            postResultNotification(if (online) "AutoMind recovery successful" else "AutoMind recovery unsuccessful", result)
+        }, VERIFY_DELAY_MS)
     }
-
     override fun onInterrupt() {
         setStatus("Accessibility interaction interrupted.")
     }
@@ -232,6 +236,7 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         const val ACTION_AUTO_RECOVERY = "com.automind.app.action.AUTO_PANEL_RECOVERY"
         private const val RESULT_CHANNEL = "automind_recovery_results"
         private const val RESULT_ID = 7203
+        private const val VERIFY_DELAY_MS = 8_000L
         const val KEY_ENABLED = "enabled"
         const val KEY_AUTO_BACKGROUND = "auto_background"
         const val KEY_PENDING = "pending"
