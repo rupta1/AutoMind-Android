@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.automind.app.engine.DeviceDiagnostics
 import com.automind.app.engine.PolicyEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
@@ -24,7 +23,6 @@ import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private lateinit var monitor: NetworkMonitor
-    private lateinit var diagnostics: DeviceDiagnostics
     private lateinit var store: MonitoringStore
     private lateinit var shizukuController: ShizukuController
     private lateinit var userServiceController: ShizukuUserServiceController
@@ -35,14 +33,11 @@ class MainActivity : ComponentActivity() {
     private var userServiceMessage by mutableStateOf("Privileged UserService is stopped.")
     private var userServiceIdentity by mutableStateOf("Not connected")
     private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
-    private var output by mutableStateOf("No diagnostic run yet.")
-    private var running by mutableStateOf(false)
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         monitor = NetworkMonitor(this)
-        diagnostics = DeviceDiagnostics()
         store = MonitoringStore(this)
         events = store.recent()
         shizukuStatus = readShizukuStatus()
@@ -140,22 +135,6 @@ class MainActivity : ComponentActivity() {
 
                         ElevatedCard {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Read-only network diagnostics", style = MaterialTheme.typography.titleMedium)
-                                Button(enabled = !running, onClick = {
-                                    running = true
-                                    diagnostics.runNetworkDiagnostics { result -> runOnUiThread {
-                                        output = "${if (result.success) "SUCCESS" else "FAILED"} · ${result.title}\n\n${result.output}"
-                                        running = false
-                                        store.append("DIAGNOSTIC", if (result.success) "Network diagnostics completed" else "Network diagnostics failed")
-                                        events = store.recent()
-                                    } }
-                                }) { Text(if (running) "Running…" else "Run diagnostics") }
-                                Text(output, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-
-                        ElevatedCard {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Local event history", style = MaterialTheme.typography.titleMedium)
                                     TextButton(onClick = { store.clear(); events = emptyList() }) { Text("Clear") }
@@ -202,7 +181,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        diagnostics.close()
         userServiceController.close()
         super.onDestroy()
     }
