@@ -195,6 +195,7 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
         const val PREFS = "automind_panel_assistant"
         const val ACTION_STATUS = "com.automind.app.action.PANEL_ASSISTANT_STATUS"
         const val KEY_ENABLED = "enabled"
+        const val KEY_AUTO_BACKGROUND = "auto_background"
         const val KEY_PENDING = "pending"
         const val KEY_STAGE = "stage"
         const val KEY_STATUS = "status"
