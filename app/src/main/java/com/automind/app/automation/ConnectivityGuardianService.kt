@@ -38,6 +38,8 @@ class ConnectivityGuardianService : Service() {
     private var transport = "None"
     private var consecutiveFailures = 0
     private var slowSamples = 0
+    private var recoveryQueued = false
+    private var lastRecoveryQueuedAt = 0L
 
     private val probeRunnable = object : Runnable {
         override fun run() {
@@ -56,6 +58,7 @@ class ConnectivityGuardianService : Service() {
             validated = false
             consecutiveFailures++
             publish("Default network lost.")
+            handler.postDelayed({ evaluateAutomaticRecovery("Default network lost.") }, LOSS_DEBOUNCE_MS)
         }
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             if (network != connectivity.activeNetwork) return
@@ -69,7 +72,14 @@ class ConnectivityGuardianService : Service() {
                 else -> "Other"
             }
             publish(if (validated) "Android reports validated internet." else "Network connected; internet not validated.")
-            if (validated) probe()
+            if (validated) {
+                recoveryQueued = false
+                getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, false).apply()
+                probe()
+            } else {
+                handler.postDelayed({ evaluateAutomaticRecovery("Android reports no validated internet.") }, LOSS_DEBOUNCE_MS)
+            }
         }
     }
 
@@ -92,6 +102,49 @@ class ConnectivityGuardianService : Service() {
             return START_NOT_STICKY
         }
         return START_STICKY
+    }
+
+    private fun evaluateAutomaticRecovery(reason: String) {
+        val prefs = getSharedPreferences(ConnectivityPanelAssistantService.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(ConnectivityPanelAssistantService.KEY_ENABLED, false) ||
+            !prefs.getBoolean(ConnectivityPanelAssistantService.KEY_AUTO_BACKGROUND, false)) return
+        if (hasValidatedInternet()) {
+            recoveryQueued = false
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (recoveryQueued || now - lastRecoveryQueuedAt < RECOVERY_COOLDOWN_MS) return
+        recoveryQueued = true
+        lastRecoveryQueuedAt = now
+        prefs.edit()
+            .putBoolean(ConnectivityPanelAssistantService.KEY_PENDING, true)
+            .putString(ConnectivityPanelAssistantService.KEY_STAGE, ConnectivityPanelAssistantService.STAGE_WIFI)
+            .putString(ConnectivityPanelAssistantService.KEY_STATUS, "Internet loss detected in background. Tap the recovery notification to open the Android Internet panel.")
+            .apply()
+        store.append("AUTO RECOVERY", reason)
+        val openPanel = PendingIntent.getActivity(
+            this, 7202,
+            Intent(this, RecoveryPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notice = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("AutoMind detected an internet outage")
+            .setContentText("Tap to open the Internet panel and run the opted-in Wi-Fi/mobile recovery.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reason + " Tap Open recovery to display Android's Internet panel."))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .addAction(android.R.drawable.ic_menu_manage, "Open recovery", openPanel)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(RECOVERY_NOTIFICATION_ID, notice)
+        publish("Internet loss detected. Background recovery is queued; waiting for notification action to open the system panel.")
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val network = connectivity.activeNetwork ?: return false
+        val caps = connectivity.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun probe() {
@@ -127,6 +180,9 @@ class ConnectivityGuardianService : Service() {
                 slowSamples = 0
                 val detail = result.fold({ "HTTP $it" }, { it.javaClass.simpleName })
                 publish("Internet probe failed ($detail); failures=$consecutiveFailures.", latency, false)
+                if (consecutiveFailures >= PROBE_FAILURE_THRESHOLD) {
+                    handler.post { evaluateAutomaticRecovery("Internet probe failed $consecutiveFailures times.") }
+                }
             }
             probing.set(false)
         }
@@ -198,6 +254,10 @@ class ConnectivityGuardianService : Service() {
         const val PREFS = "automind_guardian"
         private const val CHANNEL_ID = "automind_guardian"
         private const val NOTIFICATION_ID = 7201
+        private const val RECOVERY_NOTIFICATION_ID = 7202
+        private const val LOSS_DEBOUNCE_MS = 8_000L
+        private const val RECOVERY_COOLDOWN_MS = 5 * 60_000L
+        private const val PROBE_FAILURE_THRESHOLD = 2
         private const val PROBE_URL = "https://connectivitycheck.gstatic.com/generate_204"
         private const val PROBE_INTERVAL_MS = 60_000L
         private const val PROBE_TIMEOUT_MS = 4_000
