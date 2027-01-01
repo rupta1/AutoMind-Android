@@ -76,7 +76,15 @@ class ShizukuUserServiceController(
         }
     }
 
-    fun isConnected(): Boolean = remote != null\n\n    fun executeAction(actionId: String, onResult: (String) -> Unit) {\n        require(actionId in ALLOWED_ACTIONS) { "Unsupported action." }\n        worker.execute {\n            val result = runCatching {\n                remote?.executeAction(actionId) ?: "Privileged service is not connected."\n            }.getOrElse { "Action call failed: ${it.message ?: it.javaClass.simpleName}" }\n            onResult(result)\n        }\n    }\n\n    fun runDiagnostic(diagnosticId: String, onResult: (String) -> Unit) {
+    fun isConnected(): Boolean = remote != null
+
+    fun executeAction(actionId: String, onResult: (String) -> Unit) {
+        require(actionId in ALLOWED_ACTIONS) { "Unsupported action." }\n        worker.execute {\n            val result = runCatching {\n                remote?.executeAction(actionId) ?: "Privileged service is not connected."\n            }.getOrElse { "Action call failed: ${it.message ?: it.javaClass.simpleName}" }
+            onResult(result)
+        }
+    }
+
+    fun runDiagnostic(diagnosticId: String, onResult: (String) -> Unit) {
         require(diagnosticId in ALLOWED_IDS) { "Unsupported diagnostic." }
         worker.execute {
             val result = runCatching {
