@@ -108,11 +108,7 @@ class TheftGuardService : Service(), SensorEventListener {
                 it.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, ALARM_DURATION_MS)
             }
         }
-        runCatching {
-            val vibrator = getVibrator()
-            if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 900), 0))
-            else @Suppress("DEPRECATION") vibrator.vibrate(longArrayOf(0, 500, 250, 500, 250, 900), 0)
-        }
+        runCatching { vibrateAlarm() }
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ALERT_ACTIVE, true).apply()
     }
 
@@ -129,6 +125,16 @@ class TheftGuardService : Service(), SensorEventListener {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_ARMED, false).putBoolean(KEY_ALERT_ACTIVE, false).apply()
         store.append("THEFT GUARD", "Theft Guard disarmed by the user.")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrateAlarm() {
+        val vibrator = getVibrator()
+        if (Build.VERSION.SDK_INT >= 26) {
+            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 900), 0))
+        } else {
+            vibrator.vibrate(longArrayOf(0, 500, 250, 500, 250, 900), 0)
+        }
     }
 
     @Suppress("DEPRECATION")
