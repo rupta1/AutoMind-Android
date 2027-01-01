@@ -41,5 +41,22 @@ class ProtectionBootReceiver : BroadcastReceiver() {
                 "Automatic protection restore was blocked by Android: ${it.javaClass.simpleName}. Open ThiefTether to resume protection."
             )
         }
+
+        val theftPrefs = context.getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE)
+        if (theftPrefs.getBoolean(TheftGuardService.KEY_ARMED, false)) {
+            runCatching {
+                val theftIntent = Intent(context, TheftGuardService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(theftIntent)
+                } else {
+                    context.startService(theftIntent)
+                }
+            }.onFailure {
+                MonitoringStore(context).append(
+                    "BOOT",
+                    "Theft Guard could not be restored automatically: ${it.javaClass.simpleName}."
+                )
+            }
+        }
     }
 }
