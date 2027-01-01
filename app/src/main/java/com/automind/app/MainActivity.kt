@@ -1,6 +1,6 @@
 package com.automind.app
 
-import android.os.Bundle
+import android.content.BroadcastReceiver\nimport android.content.Context\nimport android.content.Intent\nimport android.content.IntentFilter\nimport android.os.BatteryManager\nimport android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -11,7 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.automind.app.engine.PolicyEngine
+import com.automind.app.engine.AutomationEngine\nimport com.automind.app.engine.PolicyEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
 import com.automind.app.shizuku.ShizukuController
@@ -23,7 +23,7 @@ import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private lateinit var monitor: NetworkMonitor
-    private lateinit var store: MonitoringStore
+    private lateinit var store: MonitoringStore\n    private lateinit var automation: AutomationEngine
     private lateinit var shizukuController: ShizukuController
     private lateinit var userServiceController: ShizukuUserServiceController
 
@@ -33,12 +33,12 @@ class MainActivity : ComponentActivity() {
     private var userServiceMessage by mutableStateOf("Privileged UserService is stopped.")
     private var userServiceIdentity by mutableStateOf("Not connected")
     private var userServiceDiagnostics by mutableStateOf("No UserService diagnostics run yet.")
-    private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
+    private var events by mutableStateOf(emptyList<MonitoringStore.Event>())\n    private var automationState by mutableStateOf(AutomationEngine.State(true, true, true, 20, -1, false, false, false, "Waiting for device signals."))
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private val batteryReceiver = object : BroadcastReceiver() {\n        override fun onReceive(context: Context?, intent: Intent?) {\n            if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return\n            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)\n            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)\n            if (level >= 0) {\n                automationState = automation.updateBattery(level * 100 / scale)\n                store.append("AUTOMATION", automationState.lastDecision)\n                events = store.recent()\n            }\n        }\n    }\n\n    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         monitor = NetworkMonitor(this)
-        store = MonitoringStore(this)
+        store = MonitoringStore(this)\n        automation = AutomationEngine(this)\n        automationState = automation.current()
         events = store.recent()
         shizukuStatus = readShizukuStatus()
         shizukuController = ShizukuController(
@@ -77,6 +77,51 @@ class MainActivity : ComponentActivity() {
                                 Text(advice.headline)
                                 Text(advice.detail)
                                 Text("Advisory only · no settings changed", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+
+                        ElevatedCard {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Autonomous automation", style = MaterialTheme.typography.titleMedium)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Automation engine")
+                                        Text(if (automationState.enabled) "Running local policies" else "Paused", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = automationState.enabled, onCheckedChange = {
+                                        automationState = automation.setEnabled(it)
+                                        store.append("AUTOMATION", automationState.lastDecision)
+                                        events = store.recent()
+                                    })
+                                }
+                                HorizontalDivider()
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Metered network protection")
+                                        Text("Pause AutoMind-managed transfers on metered networks", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = automationState.pauseTransfersOnMetered, onCheckedChange = {
+                                        automationState = automation.setMeteredRule(it)
+                                        store.append("AUTOMATION", automationState.lastDecision)
+                                        events = store.recent()
+                                    })
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Low-battery conservation")
+                                        Text("Defer nonessential AutoMind maintenance below ${automationState.batteryThreshold}%", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = automationState.conserveWorkBelowBattery, onCheckedChange = {
+                                        automationState = automation.setBatteryRule(it)
+                                        store.append("AUTOMATION", automationState.lastDecision)
+                                        events = store.recent()
+                                    })
+                                }
+                                Text("Battery: ${if (automationState.batteryPercent >= 0) "${automationState.batteryPercent}%" else "Waiting"} · Network metered: ${automationState.metered}")
+                                Text("Background transfers: ${if (automationState.backgroundTransfersPaused) "Paused" else "Allowed"}")
+                                Text("Maintenance: ${if (automationState.maintenancePaused) "Deferred" else "Eligible"}")
+                                Text(automationState.lastDecision, style = MaterialTheme.typography.bodySmall)
+                                Text("Policies currently control AutoMind-owned workloads, not Android-wide settings.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
 
@@ -160,13 +205,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        shizukuController.start()
+        shizukuController.start()\n        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         monitor.start(object : NetworkMonitor.Listener {
             override fun onNetworkChanged(snapshot: NetworkMonitor.Snapshot) {
                 runOnUiThread {
                     if (this@MainActivity.snapshot != snapshot) {
                         this@MainActivity.snapshot = snapshot
-                        store.append("NETWORK", "${snapshot.summary}; ${snapshot.transport}; metered=${snapshot.metered}")
+                        automationState = automation.updateNetwork(snapshot.metered)\n                        store.append("NETWORK", "${snapshot.summary}; ${snapshot.transport}; metered=${snapshot.metered}")\n                        store.append("AUTOMATION", automationState.lastDecision)
                         events = store.recent()
                     }
                 }
@@ -176,7 +221,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         shizukuController.stop()
-        monitor.stop()
+        monitor.stop()\n        runCatching { unregisterReceiver(batteryReceiver) }
         super.onStop()
     }
 
