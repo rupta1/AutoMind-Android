@@ -1,3 +1,3 @@
 <resources>
-    <string name="accessibility_panel_assistant_description">When explicitly enabled and after you press Run recovery, AutoMind may identify and activate only the Wi-Fi and Mobile networks switches in Android's Internet connectivity panel. It does not inspect or control other apps.</string>
+    <string name="accessibility_panel_assistant_description">AutoMind can operate only the visible Android Internet panel after the user enables this service and requests recovery. It does not inspect other applications.</string>
 </resources>
