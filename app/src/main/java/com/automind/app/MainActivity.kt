@@ -184,7 +184,9 @@ class MainActivity : ComponentActivity() {
                     .padding(padding).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (activeModule == SecurityModule.ACCOUNT) {\n                    AccountPage(onBack = { activeModule = null })\n                } else if (activeModule == SecurityModule.FIND_DEVICE) {
+                if (activeModule == SecurityModule.ACCOUNT) {
+                    AccountPage(onBack = { activeModule = null })
+                } else if (activeModule == SecurityModule.FIND_DEVICE) {
                     FindDevicePage(onBack = { activeModule = null })
                 } else if (activeModule == SecurityModule.SIM) {
                     SimSecurityPage(onBack = { activeModule = null })
@@ -283,7 +285,8 @@ class MainActivity : ComponentActivity() {
                         Text("Android may restrict system-panel interaction while locked. Monitoring remains provided by the foreground guardian.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                SectionHeading("SECURITY MODULES", "Planned protection layers")\n                FeatureCard(Icons.Outlined.Lock, "RuhXmind account", "Sign in & register device", Modifier.fillMaxWidth(), onClick = { activeModule = SecurityModule.ACCOUNT })
+                SectionHeading("SECURITY MODULES", "Planned protection layers")
+                FeatureCard(Icons.Outlined.Lock, "RuhXmind account", "Sign in & register device", Modifier.fillMaxWidth(), onClick = { activeModule = SecurityModule.ACCOUNT })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FeatureCard(Icons.Outlined.LocationOn, "Find device", "Location & last seen", Modifier.weight(1f), onClick = { activeModule = SecurityModule.FIND_DEVICE })
                     FeatureCard(Icons.Outlined.NotificationsActive, "Theft alarm", if (theftGuardArmed) "Armed · tap for settings" else "Motion & unplug alerts", Modifier.weight(1f), onClick = { activeModule = SecurityModule.THEFT_ALARM })
