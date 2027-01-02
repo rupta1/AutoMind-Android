@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -7,7 +7,7 @@ import android.os.BatteryManager
 import android.os.StatFs
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.automind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.monitoring.MonitoringStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
