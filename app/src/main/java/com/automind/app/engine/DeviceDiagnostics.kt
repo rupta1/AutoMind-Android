@@ -1,4 +1,4 @@
-package com.automind.app.engine
+package com.ruhxmind.app.engine
 
 /** Legacy direct-process diagnostics are intentionally disabled.
  * All privileged diagnostics are routed through the Shizuku AIDL UserService.
