@@ -1,4 +1,4 @@
-package com.automind.app.monitoring
+package com.ruhxmind.app.monitoring
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
