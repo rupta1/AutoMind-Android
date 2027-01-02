@@ -37,6 +37,18 @@ The foreground guardian is started by the user from the dashboard and continues 
 - Three consecutive failed probes or repeated latency above 1.5 seconds are surfaced as quality warnings.
 - Probe success is not a guarantee for every app/server; VPNs, captive portals, DNS filters and endpoint blocking can affect results.
 
+
+## Firebase security foundation
+- Android Firebase configuration is stored at `app/google-services.json`; it contains client configuration and is not a server credential.
+- Firebase Authentication uses email/password accounts and requires email verification before device registration.
+- Device registration creates a random app-scoped UUID locally and stores only the UUID, Android platform, app version, SDK level and server timestamps under the authenticated user's UID.
+- No Android ID, IMEI, SIM identifier, contacts or location are uploaded by the account/device registration layer.
+- Firebase App Check is initialised with the Play Integrity provider. Register the Android app in Firebase App Check and monitor valid traffic before enforcing App Check in the Firebase console.
+- Firestore access policy is in `firestore.rules`; all unspecified paths are denied. Users can access only their own device documents. Event writes are intentionally denied until a validated event schema and ingestion design are implemented.
+- Deploy rules from a trusted development machine using Firebase CLI after selecting the `ruhxmind-dev` project: `firebase deploy --only firestore:rules`. Do not put service-account keys or Admin SDK credentials in the Android app or repository.
+- Firebase console setup still required: enable Email/Password under Authentication, register the Android app with the matching SHA fingerprints if required by enabled sign-in providers, register Play Integrity in App Check, and configure enforcement only after valid app traffic is confirmed.
+- Account deletion and device unlinking endpoints/UI must be completed before production release. Do not treat this foundation as a complete production backend or as proof of Google Play approval.
+
 ## Build
 JDK 17, Android SDK platform 36, Android Gradle Plugin 8.9.2, Kotlin 2.1.10, minimum API 26, target API 35. Open in Android Studio and sync Gradle. A Gradle wrapper is not included yet.
 
