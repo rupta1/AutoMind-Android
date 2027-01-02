@@ -432,6 +432,18 @@ class MainActivity : ComponentActivity() {
                         simEvents = store.recent().filter { it.category.contains("SIM", true) }
                     }
                     Text("The first observed SIM state establishes a baseline. Broadcast delivery depends on Android and device firmware.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(color = Muted.copy(alpha = .18f))
+                    Text("SIM PIN protection", fontWeight = FontWeight.SemiBold)
+                    Text("A SIM PIN can help prevent a removed physical SIM from being used in another phone. ThiefTether cannot enable or change the SIM PIN itself.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                                .onFailure { loadError = "Could not open Android security settings." }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Open Android security settings") }
+                    Text("Look for SIM card lock controls in Android settings. Keep your SIM PIN safe; repeated incorrect attempts can require your carrier's PUK code.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
             SectionHeading("SIM ACTIVITY", "Local SIM security events")
