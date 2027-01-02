@@ -39,6 +39,9 @@ import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private var contactSaved by mutableStateOf(false)
     private var theftGuardArmed by mutableStateOf(false)
     private var simMonitoringEnabled by mutableStateOf(false)
+    private var activeModule by mutableStateOf<SecurityModule?>(null)
     private var snapshot by mutableStateOf(NetworkMonitor.Snapshot(false, false, "Unknown", true))
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var guardianRunning by mutableStateOf(false)
@@ -157,6 +161,11 @@ class MainActivity : ComponentActivity() {
                     .padding(padding).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (activeModule == SecurityModule.SIM) {
+                    SimSecurityPage(onBack = { activeModule = null })
+                } else if (activeModule == SecurityModule.THEFT_ALARM) {
+                    TheftAlarmPage(onBack = { activeModule = null })
+                } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("THIEFTETHER", color = Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -249,86 +258,13 @@ class MainActivity : ComponentActivity() {
                         Text("Android may restrict system-panel interaction while locked. Monitoring remains provided by the foreground guardian.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                SectionHeading("THEFT DETECTION", "Arm your device before leaving it unattended")
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.NotificationsActive, contentDescription = "Theft Guard", tint = Accent, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Theft Guard", fontWeight = FontWeight.SemiBold)
-                                Text("Movement and charger-removal alarm", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(if (theftGuardArmed) "ARMED" else "DISARMED", color = if (theftGuardArmed) Good else Warning, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
-                        }
-                        SettingSwitch(
-                            "Arm Theft Guard",
-                            "When armed, unexpected movement or unplugging the charger triggers a local sound and vibration alarm.",
-                            theftGuardArmed
-                        ) { enabled ->
-                            val prefs = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE)
-                            if (enabled) {
-                                prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, true).apply()
-                                val service = Intent(this@MainActivity, TheftGuardService::class.java)
-                                runCatching {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
-                                    theftGuardArmed = true
-                                    store.append("THEFT GUARD", "Theft Guard armed by the user.")
-                                }.onFailure {
-                                    prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, false).apply()
-                                    theftGuardArmed = false
-                                    guardianStatus = "Could not arm Theft Guard: ${it.javaClass.simpleName}"
-                                }
-                            } else {
-                                prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, false).apply()
-                                stopService(Intent(this@MainActivity, TheftGuardService::class.java))
-                                theftGuardArmed = false
-                                store.append("THEFT GUARD", "Theft Guard disarmed by the user.")
-                            }
-                            events = store.recent()
-                        }
-                        Text("Place the phone on a stable surface before arming. A 5-second grace period is provided. Disarm before picking it up. Motion sensitivity may vary by device.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                SectionHeading("SIM SECURITY", "Detect SIM removal and reinsertion")
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.SimCard, contentDescription = "SIM security", tint = Accent, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("SIM change monitoring", fontWeight = FontWeight.SemiBold)
-                                Text("Local alerts when SIM state changes", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(if (simMonitoringEnabled) "ON" else "OFF", color = if (simMonitoringEnabled) Good else Warning, fontWeight = FontWeight.Bold)
-                        }
-                        SettingSwitch(
-                            "Enable SIM monitoring",
-                            "Detects SIM removal or insertion and records a local security alert. No phone number or SIM identifier is collected.",
-                            simMonitoringEnabled
-                        ) { enabled ->
-                            simMonitoringEnabled = enabled
-                            getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit()
-                                .putBoolean(SimChangeReceiver.KEY_ENABLED, enabled)
-                                .apply()
-                            if (enabled) {
-                                getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit()
-                                    .putBoolean(SimChangeReceiver.KEY_INITIALIZED, false)
-                                    .apply()
-                            }
-                            store.append("SIM SECURITY", if (enabled) "SIM change monitoring enabled. The current SIM state will be used as the baseline." else "SIM change monitoring disabled.")
-                            events = store.recent()
-                        }
-                        Text("The first observed SIM state establishes a baseline. Android and some carriers may limit delivery of SIM-state broadcasts; test this feature on your device.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
                 SectionHeading("SECURITY MODULES", "Planned protection layers")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FeatureCard(Icons.Outlined.LocationOn, "Find device", "Location & last seen", Modifier.weight(1f))
-                    FeatureCard(Icons.Outlined.NotificationsActive, "Theft alarm", "Motion & unplug alerts", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.NotificationsActive, "Theft alarm", if (theftGuardArmed) "Armed · tap for settings" else "Motion & unplug alerts", Modifier.weight(1f), onClick = { activeModule = SecurityModule.THEFT_ALARM })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureCard(Icons.Outlined.SimCard, "SIM security", "SIM change alerts", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.SimCard, "SIM security", if (simMonitoringEnabled) "Monitoring enabled" else "Tap to configure alerts", Modifier.weight(1f), onClick = { activeModule = SecurityModule.SIM })
                     FeatureCard(Icons.Outlined.Lock, "Remote actions", "Lock & lost mode", Modifier.weight(1f))
                 }
                 SectionHeading("EMERGENCY CONTACT", "A trusted person to notify")
@@ -438,6 +374,147 @@ class MainActivity : ComponentActivity() {
                 }
                 Text("THIEFTETHER  •  YOUR PHONE. ALWAYS PROTECTED.", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
                 Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ModulePageHeader(title: String, subtitle: String, onBack: () -> Unit) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Accent) }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+
+    @Composable
+    private fun SimSecurityPage(onBack: () -> Unit) {
+        var loading by remember { mutableStateOf(true) }
+        var loadError by remember { mutableStateOf<String?>(null) }
+        var simEvents by remember { mutableStateOf(emptyList<MonitoringStore.Event>()) }
+        LaunchedEffect(Unit) {
+            try {
+                simEvents = store.recent().filter { it.category.contains("SIM", ignoreCase = true) }
+            } catch (error: Exception) {
+                loadError = error.message ?: "Unable to load SIM security activity."
+            } finally { loading = false }
+        }
+        ModulePageHeader("SIM security", "SIM removal and reinsertion monitoring", onBack)
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(36.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+        } else if (loadError != null) {
+            ModuleMessageCard("Unable to load SIM security", loadError ?: "Unknown error", "Retry") {
+                loading = true; loadError = null
+                simEvents = runCatching { store.recent().filter { it.category.contains("SIM", true) } }
+                    .onFailure { loadError = it.message ?: "Unable to load SIM activity." }.getOrDefault(emptyList())
+                loading = false
+            }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.SimCard, contentDescription = null, tint = Accent, modifier = Modifier.size(30.dp))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("SIM change monitoring", fontWeight = FontWeight.SemiBold)
+                            Text(if (simMonitoringEnabled) "Monitoring enabled" else "Monitoring disabled", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(if (simMonitoringEnabled) "ON" else "OFF", color = if (simMonitoringEnabled) Good else Warning, fontWeight = FontWeight.Bold)
+                    }
+                    SettingSwitch("Enable SIM monitoring", "Detect SIM removal or insertion and record a local security alert. No phone number or SIM identifier is collected.", simMonitoringEnabled) { enabled ->
+                        simMonitoringEnabled = enabled
+                        getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit()
+                            .putBoolean(SimChangeReceiver.KEY_ENABLED, enabled)
+                            .putBoolean(SimChangeReceiver.KEY_INITIALIZED, false).apply()
+                        store.append("SIM SECURITY", if (enabled) "SIM change monitoring enabled. The next observed state becomes the baseline." else "SIM change monitoring disabled.")
+                        simEvents = store.recent().filter { it.category.contains("SIM", true) }
+                    }
+                    Text("The first observed SIM state establishes a baseline. Broadcast delivery depends on Android and device firmware.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            SectionHeading("SIM ACTIVITY", "Local SIM security events")
+            if (simEvents.isEmpty()) {
+                ModuleMessageCard("No SIM events yet", "SIM removal or reinsertion events will appear here after monitoring observes a state change.", null, {})
+            } else {
+                simEvents.take(20).forEach { event ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${event.category} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.timestamp))}", color = Accent, style = MaterialTheme.typography.labelSmall)
+                            Text(event.message, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun TheftAlarmPage(onBack: () -> Unit) {
+        var actionError by remember { mutableStateOf<String?>(null) }
+        ModulePageHeader("Theft alarm", "Movement and charger-disconnection detection", onBack)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = Accent, modifier = Modifier.size(30.dp))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Theft Guard", fontWeight = FontWeight.SemiBold)
+                        Text(if (theftGuardArmed) "Active in background" else "Currently disarmed", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(if (theftGuardArmed) "ARMED" else "OFF", color = if (theftGuardArmed) Good else Warning, fontWeight = FontWeight.Bold)
+                }
+                SettingSwitch("Arm Theft Guard", "Trigger a local sound and vibration alarm when unexpected movement or charger removal is detected.", theftGuardArmed) { enabled ->
+                    val prefs = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE)
+                    try {
+                        if (enabled) {
+                            prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, true).apply()
+                            val service = Intent(this@MainActivity, TheftGuardService::class.java)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+                            theftGuardArmed = true
+                            actionError = null
+                            store.append("THEFT GUARD", "Theft Guard armed by the user.")
+                        } else {
+                            prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, false).apply()
+                            stopService(Intent(this@MainActivity, TheftGuardService::class.java))
+                            theftGuardArmed = false
+                            actionError = null
+                            store.append("THEFT GUARD", "Theft Guard disarmed by the user.")
+                        }
+                        events = store.recent()
+                    } catch (error: Exception) {
+                        prefs.edit().putBoolean(TheftGuardService.KEY_ARMED, !enabled).apply()
+                        theftGuardArmed = !enabled
+                        actionError = error.message ?: "Could not update Theft Guard."
+                    }
+                }
+                Text("Place the phone on a stable surface before arming. A 5-second grace period is provided. Disarm before picking it up. Motion sensitivity may vary by device.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (actionError != null) Text(actionError ?: "", color = Warning, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        SectionHeading("RECENT THEFT ACTIVITY", "Movement and charger alerts")
+        val theftEvents = events.filter { it.category.contains("THEFT", true) }
+        if (theftEvents.isEmpty()) {
+            ModuleMessageCard("No theft alerts recorded", "When the alarm detects movement or charger disconnection, the event will appear here.", null, {})
+        } else {
+            theftEvents.take(20).forEach { event ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${event.category} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(event.timestamp))}", color = Accent, style = MaterialTheme.typography.labelSmall)
+                        Text(event.message, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ModuleMessageCard(title: String, message: String, action: String?, onAction: () -> Unit) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (action != null) OutlinedButton(onClick = onAction) { Text(action) }
             }
         }
     }
@@ -548,6 +625,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class SecurityModule { SIM, THEFT_ALARM }
+
 @Composable
 private fun SectionHeading(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -576,8 +655,8 @@ private fun SettingSwitch(title: String, description: String, checked: Boolean, 
 }
 
 @Composable
-private fun FeatureCard(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.height(112.dp), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+private fun FeatureCard(icon: ImageVector, title: String, description: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+    Card(modifier = modifier.height(112.dp).clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, contentDescription = title, tint = Accent, modifier = Modifier.size(26.dp))
             Text(title, fontWeight = FontWeight.SemiBold)
