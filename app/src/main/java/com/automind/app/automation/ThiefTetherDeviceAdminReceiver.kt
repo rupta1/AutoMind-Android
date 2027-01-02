@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.app.admin.DeviceAdminReceiver
 
