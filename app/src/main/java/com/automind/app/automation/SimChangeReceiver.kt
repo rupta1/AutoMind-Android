@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,7 +15,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import androidx.core.app.NotificationCompat
-import com.automind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.monitoring.MonitoringStore
 
 /**
  * Detects SIM presence/state transitions without reading phone numbers or SIM identifiers.
