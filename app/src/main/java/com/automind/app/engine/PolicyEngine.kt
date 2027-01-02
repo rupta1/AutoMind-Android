@@ -1,5 +1,5 @@
-package com.automind.app.engine
-import com.automind.app.network.NetworkMonitor
+package com.ruhxmind.app.engine
+import com.ruhxmind.app.network.NetworkMonitor
 object PolicyEngine {
     data class Advice(val level: String, val headline: String, val detail: String)
     fun evaluate(s: NetworkMonitor.Snapshot): Advice = when {
