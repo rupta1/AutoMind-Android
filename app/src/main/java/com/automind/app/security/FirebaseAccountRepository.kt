@@ -3,12 +3,9 @@ package com.ruhxmind.app.security
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.os.Build
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.firestore
 import java.util.UUID
 import kotlinx.coroutines.tasks.await
 
@@ -18,8 +15,8 @@ import kotlinx.coroutines.tasks.await
  */
 class FirebaseAccountRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val auth: FirebaseAuth = Firebase.auth
-    private val db: FirebaseFirestore = Firebase.firestore
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 
     data class AccountState(
         val signedIn: Boolean,
@@ -68,7 +65,7 @@ class FirebaseAccountRepository(context: Context) {
         }
         val version = runCatching {
             val info: PackageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else @Suppress("DEPRECATION") info.versionCode.toString()
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else info.versionCode.toString()
         }.getOrDefault("unknown")
 
         val device = hashMapOf(
@@ -79,8 +76,14 @@ class FirebaseAccountRepository(context: Context) {
             "registeredAt" to FieldValue.serverTimestamp(),
             "lastSeenAt" to FieldValue.serverTimestamp()
         )
-        db.collection("users").document(user.uid)
-            .collection("devices").document(deviceId).set(device).await()
+        val deviceRef = db.collection("users").document(user.uid)
+            .collection("devices").document(deviceId)
+        val existing = deviceRef.get().await()
+        if (existing.exists()) {
+            deviceRef.update("lastSeenAt", FieldValue.serverTimestamp()).await()
+        } else {
+            deviceRef.set(device).await()
+        }
         return deviceId
     }
 
