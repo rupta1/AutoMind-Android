@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "872850217358",
+    "project_id": "ruhxmind-dev",
+    "storage_bucket": "ruhxmind-dev.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:872850217358:android:1b9aacfb5d9876539f6cdf",
+        "android_client_info": {
+          "package_name": "com.ruhxmind.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDWp9YMV8zW8VMnM0_KBa0ww1S8C247jgs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
