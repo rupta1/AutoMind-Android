@@ -1,10 +1,10 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import com.automind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.monitoring.MonitoringStore
 
 /**
  * Restores the user-enabled foreground protection monitor after reboot or
