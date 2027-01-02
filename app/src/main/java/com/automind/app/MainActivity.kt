@@ -11,6 +11,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.app.admin.DevicePolicyManager
+import com.automind.app.automation.ThiefTetherDeviceAdminReceiver
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.provider.Settings
@@ -432,6 +434,28 @@ class MainActivity : ComponentActivity() {
                         simEvents = store.recent().filter { it.category.contains("SIM", true) }
                     }
                     Text("The first observed SIM state establishes a baseline. Broadcast delivery depends on Android and device firmware.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(color = Muted.copy(alpha = .18f))
+                    Text("Automatic device lock", fontWeight = FontWeight.SemiBold)
+                    Text("Lock the phone after a SIM change. Android requires explicit Device Administrator activation.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    SettingSwitch("Lock device on SIM change", "Requires active Device Administrator permission.", getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).getBoolean(SimChangeReceiver.KEY_AUTO_LOCK_ON_CHANGE, false)) { enabled ->
+                        getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit().putBoolean(SimChangeReceiver.KEY_AUTO_LOCK_ON_CHANGE, enabled).apply()
+                        if (enabled) {
+                            val adminIntent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                                .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, ThiefTetherDeviceAdminReceiver::class.java))
+                                .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allow ThiefTether to lock this phone after a detected SIM change.")
+                            runCatching { startActivity(adminIntent) }.onFailure { loadError = "Could not open administrator activation." }
+                        } else {
+                            val policy = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                            val admin = ComponentName(this@MainActivity, ThiefTetherDeviceAdminReceiver::class.java)
+                            if (policy.isAdminActive(admin)) runCatching { policy.removeActiveAdmin(admin) }
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 4301)
+                        else if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 4302)
+                        else { store.append("SIM SECURITY", "Location permission is ready for last-known snapshots."); simEvents = store.recent().filter { it.category.contains("SIM", true) } }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text("Enable location snapshots") }
+                    Text("Last-known coordinates are recorded locally only. Background location may require a separate Android permission step. No coordinates are uploaded.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = Muted.copy(alpha = .18f))
                     Text("SIM PIN protection", fontWeight = FontWeight.SemiBold)
                     Text("A SIM PIN can help prevent a removed physical SIM from being used in another phone. ThiefTether cannot enable or change the SIM PIN itself.", color = Muted, style = MaterialTheme.typography.bodySmall)
