@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationChannel
@@ -232,8 +232,8 @@ class ConnectivityPanelAssistantService : AccessibilityService() {
 
     companion object {
         const val PREFS = "automind_panel_assistant"
-        const val ACTION_STATUS = "com.automind.app.action.PANEL_ASSISTANT_STATUS"
-        const val ACTION_AUTO_RECOVERY = "com.automind.app.action.AUTO_PANEL_RECOVERY"
+        const val ACTION_STATUS = "com.ruhxmind.app.action.PANEL_ASSISTANT_STATUS"
+        const val ACTION_AUTO_RECOVERY = "com.ruhxmind.app.action.AUTO_PANEL_RECOVERY"
         private const val RESULT_CHANNEL = "automind_recovery_results"
         private const val RESULT_ID = 7203
         private const val VERIFY_DELAY_MS = 8_000L
