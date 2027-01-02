@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.location.LocationManager
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -18,6 +20,8 @@ import android.net.NetworkCapabilities
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -180,7 +184,9 @@ class MainActivity : ComponentActivity() {
                     .padding(padding).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (activeModule == SecurityModule.SIM) {
+                if (activeModule == SecurityModule.FIND_DEVICE) {
+                    FindDevicePage(onBack = { activeModule = null })
+                } else if (activeModule == SecurityModule.SIM) {
                     SimSecurityPage(onBack = { activeModule = null })
                 } else if (activeModule == SecurityModule.THEFT_ALARM) {
                     TheftAlarmPage(onBack = { activeModule = null })
@@ -279,7 +285,7 @@ class MainActivity : ComponentActivity() {
                 }
                 SectionHeading("SECURITY MODULES", "Planned protection layers")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureCard(Icons.Outlined.LocationOn, "Find device", "Location & last seen", Modifier.weight(1f))
+                    FeatureCard(Icons.Outlined.LocationOn, "Find device", "Location & last seen", Modifier.weight(1f), onClick = { activeModule = SecurityModule.FIND_DEVICE })
                     FeatureCard(Icons.Outlined.NotificationsActive, "Theft alarm", if (theftGuardArmed) "Armed · tap for settings" else "Motion & unplug alerts", Modifier.weight(1f), onClick = { activeModule = SecurityModule.THEFT_ALARM })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -457,6 +463,80 @@ class MainActivity : ComponentActivity() {
                 Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+
+    @Composable
+    private fun FindDevicePage(onBack: () -> Unit) {
+        var locationText by remember { mutableStateOf("No location snapshot captured yet.") }
+        var status by remember { mutableStateOf("Location permission is required to capture a snapshot.") }
+        var loading by remember { mutableStateOf(false) }
+        val locationPermissions = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { grants ->
+            val allowed = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (allowed) {
+                loading = true
+                locationText = readLastKnownLocationSnapshot()
+                status = if (locationText.startsWith("Location unavailable")) "No usable location fix was available." else "Last-known location retrieved."
+                loading = false
+            } else {
+                status = "Location permission was denied. You can grant it later in Android app settings."
+            }
+        }
+        ModulePageHeader("Find device", "On-device location and last-seen snapshot", onBack)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Accent, modifier = Modifier.size(34.dp))
+                Text("Location snapshot", fontWeight = FontWeight.SemiBold)
+                Text(locationText, color = Color(0xFFD5DDEC), style = MaterialTheme.typography.bodyMedium)
+                Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (loading) CircularProgressIndicator(color = Accent)
+                Button(
+                    onClick = {
+                        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) {
+                            loading = true
+                            locationText = readLastKnownLocationSnapshot()
+                            status = if (locationText.startsWith("Location unavailable")) "No usable location fix was available." else "Last-known location retrieved."
+                            loading = false
+                        } else {
+                            locationPermissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Capture location snapshot") }
+                OutlinedButton(
+                    onClick = { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Location permission settings") }
+            }
+        }
+        Text("This first Find Device phase captures the last location Android already knows. It does not continuously track the device, guarantee a fresh GPS fix, or upload coordinates. A future secure backend is needed for remote location retrieval.", color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
+
+    private fun readLastKnownLocationSnapshot(): String {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return "Location unavailable: permission not granted."
+        return runCatching {
+            val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val best = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .mapNotNull { provider ->
+                    runCatching { if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null }.getOrNull()
+                }.maxByOrNull { it.time }
+            if (best == null) "Location unavailable: Android has no last-known GPS or network fix."
+            else {
+                val age = (System.currentTimeMillis() - best.time).coerceAtLeast(0L) / 1000L
+                val saved = "Last known: ${best.latitude}, ${best.longitude}; accuracy ±${best.accuracy.toInt()} m; age ${age}s."
+                store.append("FIND DEVICE", saved)
+                events = store.recent()
+                saved
+            }
+        }.getOrElse { "Location unavailable: ${it.javaClass.simpleName}." }
     }
 
     @Composable
@@ -728,7 +808,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class SecurityModule { SIM, THEFT_ALARM }
+private enum class SecurityModule { FIND_DEVICE, SIM, THEFT_ALARM }
 
 @Composable
 private fun SectionHeading(title: String, subtitle: String) {
