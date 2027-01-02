@@ -1,6 +1,6 @@
-package com.automind.app
+package com.ruhxmind.app
 import android.app.Application
-import com.automind.app.automation.AutomationScheduler
+import com.ruhxmind.app.automation.AutomationScheduler
 class AutoMindApplication : Application() {
     override fun onCreate() {
         super.onCreate()
