@@ -6,6 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.core.app.NotificationCompat
 import com.automind.app.monitoring.MonitoringStore
 
@@ -15,10 +18,19 @@ import com.automind.app.monitoring.MonitoringStore
  */
 class SimChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != ACTION_SIM_STATE_CHANGED) return
+        val action = intent?.action ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, false)) return
+        val store = MonitoringStore(context)
 
+        if (action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
+            val enabled = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+            val message = if (enabled) "Airplane mode enabled while SIM security monitoring was active. Cellular tracking and network access may be unavailable." else "Airplane mode disabled. Cellular radio availability is being restored by Android."
+            store.append("SIM RADIO", message)
+            showAlert(context, message)
+            return
+        }
+        if (action != ACTION_SIM_STATE_CHANGED) return
         val state = intent.getStringExtra(EXTRA_SIM_STATE)?.uppercase() ?: return
         val slot = intent.getIntExtra(EXTRA_SLOT, 0).coerceAtLeast(0)
         val stateKey = "$KEY_SLOT_PREFIX$slot"
@@ -26,7 +38,7 @@ class SimChangeReceiver : BroadcastReceiver() {
 
         if (previous == null || !prefs.getBoolean(KEY_INITIALIZED, false)) {
             prefs.edit().putString(stateKey, state).putBoolean(KEY_INITIALIZED, true).apply()
-            MonitoringStore(context).append("SIM SECURITY", "SIM monitoring baseline established for slot $slot.")
+            store.append("SIM SECURITY", "SIM monitoring baseline established for slot $slot.")
             return
         }
 
@@ -43,8 +55,19 @@ class SimChangeReceiver : BroadcastReceiver() {
             } else {
                 "A SIM was detected in slot $slot. Verify that this change was authorized."
             }
-            MonitoringStore(context).append("SIM ALERT", message)
-            showAlert(context, message)
+            val airplaneMode = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+            val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val capabilities = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
+            val network = when {
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Mobile"
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "Ethernet"
+                capabilities != null -> "Other"
+                else -> "No active network"
+            }
+            val diagnostic = "$message Current network: $network. Airplane mode: ${if (airplaneMode) "on" else "off"}."
+            store.append("SIM ALERT", diagnostic)
+            showAlert(context, diagnostic)
         }
     }
 
