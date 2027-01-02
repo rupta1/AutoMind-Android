@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.automind.app.automation.ConnectivityGuardianService
 import com.automind.app.automation.ConnectivityPanelAssistantService
 import com.automind.app.automation.TheftGuardService
+import com.automind.app.automation.SimChangeReceiver
 import com.automind.app.engine.AutomationEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var contactPhone by mutableStateOf("")
     private var contactSaved by mutableStateOf(false)
     private var theftGuardArmed by mutableStateOf(false)
+    private var simMonitoringEnabled by mutableStateOf(false)
     private var snapshot by mutableStateOf(NetworkMonitor.Snapshot(false, false, "Unknown", true))
     private var events by mutableStateOf(emptyList<MonitoringStore.Event>())
     private var guardianRunning by mutableStateOf(false)
@@ -113,6 +115,7 @@ class MainActivity : ComponentActivity() {
         trustedContacts = TrustedContactStore(this)
         trustedContacts.get()?.let { contactName = it.name; contactPhone = it.phone; contactSaved = true }
         theftGuardArmed = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE).getBoolean(TheftGuardService.KEY_ARMED, false)
+        simMonitoringEnabled = getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).getBoolean(SimChangeReceiver.KEY_ENABLED, false)
         automationState = automation.current()
         events = store.recent()
         refreshGuardianState()
@@ -285,6 +288,38 @@ class MainActivity : ComponentActivity() {
                             events = store.recent()
                         }
                         Text("Place the phone on a stable surface before arming. A 5-second grace period is provided. Disarm before picking it up. Motion sensitivity may vary by device.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                SectionHeading("SIM SECURITY", "Detect SIM removal and reinsertion")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.SimCard, contentDescription = "SIM security", tint = Accent, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("SIM change monitoring", fontWeight = FontWeight.SemiBold)
+                                Text("Local alerts when SIM state changes", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (simMonitoringEnabled) "ON" else "OFF", color = if (simMonitoringEnabled) Good else Warning, fontWeight = FontWeight.Bold)
+                        }
+                        SettingSwitch(
+                            "Enable SIM monitoring",
+                            "Detects SIM removal or insertion and records a local security alert. No phone number or SIM identifier is collected.",
+                            simMonitoringEnabled
+                        ) { enabled ->
+                            simMonitoringEnabled = enabled
+                            getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit()
+                                .putBoolean(SimChangeReceiver.KEY_ENABLED, enabled)
+                                .apply()
+                            if (enabled) {
+                                getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).edit()
+                                    .putBoolean(SimChangeReceiver.KEY_INITIALIZED, false)
+                                    .apply()
+                            }
+                            store.append("SIM SECURITY", if (enabled) "SIM change monitoring enabled. The current SIM state will be used as the baseline." else "SIM change monitoring disabled.")
+                            events = store.recent()
+                        }
+                        Text("The first observed SIM state establishes a baseline. Android and some carriers may limit delivery of SIM-state broadcasts; test this feature on your device.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 SectionHeading("SECURITY MODULES", "Planned protection layers")
