@@ -2,4 +2,5 @@
     <string name="accessibility_panel_assistant_description">ThiefTether can operate only supported controls in the visible Android Internet panel after the user enables this service. It does not inspect other applications.</string>
     <string name="boot_restore_title">ThiefTether protection restored</string>
     <string name="boot_restore_message">Background protection is starting after device startup.</string>
+    <string name="device_admin_description">Allows ThiefTether to lock this device after a detected SIM removal or replacement only when you enable the optional auto-lock feature.</string>
 </resources>
