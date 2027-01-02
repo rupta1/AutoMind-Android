@@ -11,6 +11,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.content.ComponentName
 import android.app.admin.DevicePolicyManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import androidx.core.app.NotificationCompat
 import com.automind.app.monitoring.MonitoringStore
 
@@ -67,7 +70,7 @@ class SimChangeReceiver : BroadcastReceiver() {
                 capabilities != null -> "Other"
                 else -> "No active network"
             }
-            val diagnostic = "$message Current network: $network. Airplane mode: ${if (airplaneMode) "on" else "off"}."
+            val diagnostic = "$message Current network: $network. Airplane mode: ${if (airplaneMode) "on" else "off"}. " + captureLastKnownLocation(context)
             store.append("SIM ALERT", diagnostic)
             showAlert(context, diagnostic)
             if (prefs.getBoolean(KEY_AUTO_LOCK_ON_CHANGE, false)) {
@@ -83,6 +86,22 @@ class SimChangeReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun captureLastKnownLocation(context: Context): String {
+        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val backgroundAllowed = Build.VERSION.SDK_INT < 29 || context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if ((!fine && !coarse) || !backgroundAllowed) return "Location snapshot unavailable: location and background-location permission are required."
+        return runCatching {
+            val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull { provider ->
+                runCatching { if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null }.getOrNull()
+            }.maxByOrNull { it.time }
+            if (location == null) "No last-known location was available." else {
+                val ageSeconds = (System.currentTimeMillis() - location.time).coerceAtLeast(0L) / 1000L
+                "Last-known location: ${location.latitude}, ${location.longitude}; accuracy ${location.accuracy.toInt()} m; age ${ageSeconds} s."
+            }
+        }.getOrElse { "Location snapshot failed: ${it.javaClass.simpleName}." }
+    }
     private fun showAlert(context: Context, message: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
