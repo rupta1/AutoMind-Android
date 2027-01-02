@@ -39,6 +39,14 @@
                 android:resource="@xml/connectivity_panel_accessibility_service" />
         </service>
         <receiver
+            android:name=".automation.SimChangeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SIM_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".automation.ProtectionBootReceiver"
             android:enabled="true"
             android:exported="false">
