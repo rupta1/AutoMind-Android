@@ -1,4 +1,4 @@
-package com.automind.app.security
+package com.ruhxmind.app.security
 
 import android.content.Context
 
