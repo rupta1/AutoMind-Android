@@ -59,6 +59,7 @@ import com.automind.app.engine.AutomationEngine
 import com.automind.app.monitoring.MonitoringStore
 import com.automind.app.network.NetworkMonitor
 import com.automind.app.security.TrustedContactStore
+import com.automind.app.security.EmergencyEmailStore
 import java.text.DateFormat
 import java.util.Date
 
@@ -76,6 +77,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var store: MonitoringStore
     private lateinit var automation: AutomationEngine
     private lateinit var trustedContacts: TrustedContactStore
+    private lateinit var emergencyEmailStore: EmergencyEmailStore
+    private var emergencyEmail by mutableStateOf("")
+    private var emailSimAlerts by mutableStateOf(true)
+    private var emailConnectivityAlerts by mutableStateOf(true)
+    private var emailTheftAlerts by mutableStateOf(true)
+    private var emailIncludeLocation by mutableStateOf(true)
+    private var emergencyEmailSaved by mutableStateOf(false)
     private var contactName by mutableStateOf("")
     private var contactPhone by mutableStateOf("")
     private var contactSaved by mutableStateOf(false)
@@ -119,6 +127,15 @@ class MainActivity : ComponentActivity() {
         store = MonitoringStore(this)
         automation = AutomationEngine(this)
         trustedContacts = TrustedContactStore(this)
+        emergencyEmailStore = EmergencyEmailStore(this)
+        emergencyEmailStore.get()?.let { config ->
+            emergencyEmail = config.email
+            emailSimAlerts = config.simAlerts
+            emailConnectivityAlerts = config.connectivityAlerts
+            emailTheftAlerts = config.theftAlerts
+            emailIncludeLocation = config.includeLocation
+            emergencyEmailSaved = true
+        }
         trustedContacts.get()?.let { contactName = it.name; contactPhone = it.phone; contactSaved = true }
         theftGuardArmed = getSharedPreferences(TheftGuardService.PREFS, Context.MODE_PRIVATE).getBoolean(TheftGuardService.KEY_ARMED, false)
         simMonitoringEnabled = getSharedPreferences(SimChangeReceiver.PREFS, Context.MODE_PRIVATE).getBoolean(SimChangeReceiver.KEY_ENABLED, false)
@@ -344,6 +361,56 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Text("ThiefTether does not send messages automatically. Sharing opens your SMS app for your review and confirmation.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                SectionHeading("EMERGENCY EMAIL", "Trusted email for security incident reports")
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Emergency email recipient", fontWeight = FontWeight.SemiBold)
+                        Text(if (emergencyEmailSaved) "Saved on this device" else "Not configured", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(value = emergencyEmail, onValueChange = { emergencyEmail = it; emergencyEmailSaved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Emergency email address") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                        Text("Notify for these event types", fontWeight = FontWeight.SemiBold)
+                        SettingSwitch("SIM tampering", "SIM removal, loss or reinsertion.", emailSimAlerts) { emailSimAlerts = it; emergencyEmailSaved = false }
+                        SettingSwitch("Connectivity loss", "Internet protection outage/recovery incidents.", emailConnectivityAlerts) { emailConnectivityAlerts = it; emergencyEmailSaved = false }
+                        SettingSwitch("Theft alarm", "Movement or charger-disconnection alarm events.", emailTheftAlerts) { emailTheftAlerts = it; emergencyEmailSaved = false }
+                        SettingSwitch("Include available location", "Include last-known coordinates when present in event records.", emailIncludeLocation) { emailIncludeLocation = it; emergencyEmailSaved = false }
+                        Button(onClick = {
+                            emergencyEmailSaved = emergencyEmailStore.save(emergencyEmail, emailSimAlerts, emailConnectivityAlerts, emailTheftAlerts, emailIncludeLocation)
+                            store.append("EMERGENCY EMAIL", if (emergencyEmailSaved) "Emergency email recipient and alert preferences saved." else "Invalid emergency email address; settings were not saved.")
+                            events = store.recent()
+                        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text("Save emergency email") }
+                        OutlinedButton(onClick = {
+                            val config = emergencyEmailStore.get()
+                            if (config != null) {
+                                val selected = store.recent(100).filter { event ->
+                                    (config.simAlerts && event.category.contains("SIM", true)) ||
+                                    (config.connectivityAlerts && (event.category.contains("NETWORK", true) || event.category.contains("GUARDIAN", true) || event.category.contains("AUTO RECOVERY", true))) ||
+                                    (config.theftAlerts && event.category.contains("THEFT", true))
+                                }
+                                val report = buildString {
+                                    appendLine("ThiefTether emergency security report")
+                                    appendLine("Device time: " + DateFormat.getDateTimeInstance().format(Date()))
+                                    appendLine("Internet: " + (if (snapshot.validatedInternet) "available" else "unavailable"))
+                                    appendLine("Network: " + snapshot.transport)
+                                    appendLine()
+                                    if (selected.isEmpty()) appendLine("No matching security events are currently recorded.")
+                                    selected.take(30).forEach { event ->
+                                        appendLine(DateFormat.getDateTimeInstance().format(Date(event.timestamp)) + " | " + event.category)
+                                        appendLine(event.message)
+                                        appendLine()
+                                    }
+                                    if (!config.includeLocation) appendLine("Location details omitted by user preference.")
+                                    appendLine("Review this report before sending.")
+                                }
+                                val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(config.email)))
+                                    .putExtra(Intent.EXTRA_SUBJECT, "ThiefTether emergency security alert")
+                                    .putExtra(Intent.EXTRA_TEXT, report)
+                                runCatching { startActivity(emailIntent) }.onFailure { guardianStatus = "No compatible email app is available." }
+                            }
+                        }, enabled = emergencyEmailSaved, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text("Prepare emergency email report") }
+                        Text("This opens your email app and requires review and sending. Automatic background delivery requires a secure authenticated backend. Location is included only when present in recorded events.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { emergencyEmailStore.clear(); emergencyEmail = ""; emergencyEmailSaved = false }) { Text("Remove emergency email") }
                     }
                 }
                 SectionHeading("DEVICE HEALTH", "Background readiness")
