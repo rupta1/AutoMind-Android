@@ -9,6 +9,7 @@ permissions:
 jobs:
   debug-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,7 +34,11 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_2
-          script: gradle --no-daemon --stacktrace connectedDebugAndroidTest
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb devices -l
+            gradle --no-daemon --stacktrace connectedDebugAndroidTest
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
