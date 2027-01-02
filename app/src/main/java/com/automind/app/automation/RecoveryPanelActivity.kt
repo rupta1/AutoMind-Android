@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.app.Activity
 import android.os.Bundle
