@@ -1,4 +1,4 @@
-package com.automind.app
+package com.ruhxmind.app
 
 import android.Manifest
 import android.content.BroadcastReceiver
@@ -14,7 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.app.admin.DevicePolicyManager
-import com.automind.app.automation.ThiefTetherDeviceAdminReceiver
+import com.ruhxmind.app.automation.ThiefTetherDeviceAdminReceiver
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.provider.Settings
@@ -55,15 +55,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.automind.app.automation.ConnectivityGuardianService
-import com.automind.app.automation.ConnectivityPanelAssistantService
-import com.automind.app.automation.TheftGuardService
-import com.automind.app.automation.SimChangeReceiver
-import com.automind.app.engine.AutomationEngine
-import com.automind.app.monitoring.MonitoringStore
-import com.automind.app.network.NetworkMonitor
-import com.automind.app.security.TrustedContactStore
-import com.automind.app.security.EmergencyEmailStore
+import com.ruhxmind.app.automation.ConnectivityGuardianService
+import com.ruhxmind.app.automation.ConnectivityPanelAssistantService
+import com.ruhxmind.app.automation.TheftGuardService
+import com.ruhxmind.app.automation.SimChangeReceiver
+import com.ruhxmind.app.engine.AutomationEngine
+import com.ruhxmind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.network.NetworkMonitor
+import com.ruhxmind.app.security.TrustedContactStore
+import com.ruhxmind.app.security.EmergencyEmailStore
 import java.text.DateFormat
 import java.util.Date
 
