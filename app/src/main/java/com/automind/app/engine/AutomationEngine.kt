@@ -1,4 +1,4 @@
-package com.automind.app.engine
+package com.ruhxmind.app.engine
 
 import android.content.Context
 
