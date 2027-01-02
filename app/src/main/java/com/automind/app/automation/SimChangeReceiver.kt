@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.Settings
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.content.ComponentName
+import android.app.admin.DevicePolicyManager
 import androidx.core.app.NotificationCompat
 import com.automind.app.monitoring.MonitoringStore
 
@@ -68,6 +70,16 @@ class SimChangeReceiver : BroadcastReceiver() {
             val diagnostic = "$message Current network: $network. Airplane mode: ${if (airplaneMode) "on" else "off"}."
             store.append("SIM ALERT", diagnostic)
             showAlert(context, diagnostic)
+            if (prefs.getBoolean(KEY_AUTO_LOCK_ON_CHANGE, false)) {
+                val policy = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                val admin = ComponentName(context, ThiefTetherDeviceAdminReceiver::class.java)
+                if (policy.isAdminActive(admin)) {
+                    runCatching { policy.lockNow() }
+                        .onFailure { store.append("SIM SECURITY", "Automatic device lock failed: " + it.javaClass.simpleName) }
+                } else {
+                    store.append("SIM SECURITY", "Auto-lock is enabled, but Device Administrator permission is not active.")
+                }
+            }
         }
     }
 
@@ -98,6 +110,7 @@ class SimChangeReceiver : BroadcastReceiver() {
         const val PREFS = "thieftether_sim_security"
         const val KEY_ENABLED = "enabled"
         const val KEY_INITIALIZED = "initialized"
+        const val KEY_AUTO_LOCK_ON_CHANGE = "auto_lock_on_sim_change"
         private const val KEY_SLOT_PREFIX = "slot_state_"
         private const val ACTION_SIM_STATE_CHANGED = "android.intent.action.SIM_STATE_CHANGED"
         private const val EXTRA_SIM_STATE = "ss"
