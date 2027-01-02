@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -25,7 +25,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
-import com.automind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.monitoring.MonitoringStore
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -287,7 +287,7 @@ class TheftGuardService : Service(), SensorEventListener {
         const val PREFS = "thieftether_theft_guard"
         const val KEY_ARMED = "armed"
         const val KEY_ALERT_ACTIVE = "alert_active"
-        const val ACTION_DISARM = "com.automind.app.action.DISARM_THEFT_GUARD"
+        const val ACTION_DISARM = "com.ruhxmind.app.action.DISARM_THEFT_GUARD"
         private const val CHANNEL_ID = "thieftether_theft_guard"
         private const val ALERT_CHANNEL_ID = "thieftether_theft_alerts"
         private const val NOTIFICATION_ID = 7301
