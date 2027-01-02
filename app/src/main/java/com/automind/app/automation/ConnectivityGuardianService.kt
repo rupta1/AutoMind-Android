@@ -1,4 +1,4 @@
-package com.automind.app.automation
+package com.ruhxmind.app.automation
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,9 +15,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
-import com.automind.app.MainActivity
-import com.automind.app.R
-import com.automind.app.monitoring.MonitoringStore
+import com.ruhxmind.app.MainActivity
+import com.ruhxmind.app.R
+import com.ruhxmind.app.monitoring.MonitoringStore
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -270,8 +270,8 @@ class ConnectivityGuardianService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_STOP = "com.automind.app.action.STOP_GUARDIAN"
-        const val ACTION_STATUS = "com.automind.app.action.GUARDIAN_STATUS"
+        const val ACTION_STOP = "com.ruhxmind.app.action.STOP_GUARDIAN"
+        const val ACTION_STATUS = "com.ruhxmind.app.action.GUARDIAN_STATUS"
         const val PREFS = "automind_guardian"
         private const val CHANNEL_ID = "automind_guardian"
         private const val NOTIFICATION_ID = 7201
