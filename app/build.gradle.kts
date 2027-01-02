@@ -4,10 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "com.automind.app"
+    namespace = "com.ruhxmind.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.automind.app"
+        applicationId = "com.ruhxmind.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
