@@ -5,6 +5,27 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function validDeviceDocument(deviceId) {
+      return request.resource.data.keys().hasAll([
+          'deviceId', 'platform', 'appVersion', 'sdkInt',
+          'registeredAt', 'lastSeenAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'deviceId', 'platform', 'appVersion', 'sdkInt',
+          'registeredAt', 'lastSeenAt'
+        ])
+        && request.resource.data.deviceId == deviceId
+        && request.resource.data.platform == 'android'
+        && request.resource.data.appVersion is string
+        && request.resource.data.appVersion.size() > 0
+        && request.resource.data.appVersion.size() <= 32
+        && request.resource.data.sdkInt is int
+        && request.resource.data.sdkInt >= 26
+        && request.resource.data.sdkInt <= 100
+        && request.resource.data.registeredAt is timestamp
+        && request.resource.data.lastSeenAt is timestamp;
+    }
+
     match /users/{uid} {
       // User profile documents are not writable until a dedicated schema is introduced.
       allow read: if signedInAs(uid);
@@ -12,18 +33,22 @@ service cloud.firestore {
 
       match /devices/{deviceId} {
         allow read: if signedInAs(uid);
-        allow create: if signedInAs(uid)
-          && request.resource.data.keys().hasOnly([
-            'deviceId', 'platform', 'appVersion', 'sdkInt',
-            'registeredAt', 'lastSeenAt'
-          ])
-          && request.resource.data.deviceId == deviceId
-          && request.resource.data.platform == 'android'
-          && request.resource.data.appVersion is string
-          && request.resource.data.sdkInt is int;
+
+        // Only the authenticated owner can create the exact, minimal device metadata schema.
+        allow create: if signedInAs(uid) && validDeviceDocument(deviceId);
+
+        // Device identity and registration metadata are immutable after creation.
+        // Only lastSeenAt may be refreshed by the authenticated owner.
         allow update: if signedInAs(uid)
+          && validDeviceDocument(deviceId)
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['lastSeenAt']);
+            .hasOnly(['lastSeenAt'])
+          && request.resource.data.deviceId == resource.data.deviceId
+          && request.resource.data.platform == resource.data.platform
+          && request.resource.data.appVersion == resource.data.appVersion
+          && request.resource.data.sdkInt == resource.data.sdkInt
+          && request.resource.data.registeredAt == resource.data.registeredAt;
+
         allow delete: if signedInAs(uid);
 
         match /events/{eventId} {
