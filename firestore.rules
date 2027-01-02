@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      // User profile documents are not writable until a dedicated schema is introduced.
+      allow read: if signedInAs(uid);
+      allow create, update, delete: if false;
+
+      match /devices/{deviceId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid)
+          && request.resource.data.keys().hasOnly([
+            'deviceId', 'platform', 'appVersion', 'sdkInt',
+            'registeredAt', 'lastSeenAt'
+          ])
+          && request.resource.data.deviceId == deviceId
+          && request.resource.data.platform == 'android'
+          && request.resource.data.appVersion is string
+          && request.resource.data.sdkInt is int;
+        allow update: if signedInAs(uid)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastSeenAt']);
+        allow delete: if signedInAs(uid);
+
+        match /events/{eventId} {
+          allow read, create, update, delete: if false;
+        }
+      }
+    }
+
+    // Deny every document path not explicitly opened above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
